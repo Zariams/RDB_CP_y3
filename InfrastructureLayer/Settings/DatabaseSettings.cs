@@ -11,6 +11,7 @@ public sealed class DatabaseSettings
     public Dictionary<string, string> Connections { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<RoleConnectionMapping> RoleConnections { get; set; } = new();
     public List<IdentityRoleSetting> IdentityRoles { get; set; } = new();
+    public string EncryptionKey { get; set; } = string.Empty;
 
     public string IdentityConnectionKey { get; set; } = "Identity";
     public string DefaultConnectionKey { get; set; } = "Default";

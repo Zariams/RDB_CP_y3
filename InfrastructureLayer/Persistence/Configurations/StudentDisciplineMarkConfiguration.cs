@@ -1,7 +1,9 @@
 using DomainLayer.Entities;
 using DomainLayer.ValueObjects;
+using InfrastructureLayer.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace InfrastructureLayer.Persistence.Configurations;
 
@@ -29,8 +31,19 @@ public class StudentDisciplineMarkConfiguration : IEntityTypeConfiguration<Stude
         builder.Property(sdm => sdm.EvaluationDate)
             .HasColumnType("date");
 
-        builder.Property(sdm => sdm.StudentInitials)
+        var encryptionKey = builder.Metadata.Model.FindAnnotation("EncryptionKey")?.Value as string;
+
+        var studentInitials = builder.Property(sdm => sdm.StudentInitials)
             .HasColumnType("varbinary(200)");
+
+        if (!string.IsNullOrWhiteSpace(encryptionKey))
+        {
+            var optionalConverter = new ValueConverter<string?, byte[]?>(
+                value => MySqlAesEncryption.EncryptOptional(value, encryptionKey),
+                value => MySqlAesEncryption.DecryptOptional(value, encryptionKey));
+
+            studentInitials.HasConversion(optionalConverter);
+        }
 
         builder.Property(sdm => sdm.IsBestTry)
             .HasColumnType("bit");

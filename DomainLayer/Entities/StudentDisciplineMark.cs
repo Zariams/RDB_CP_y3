@@ -12,7 +12,7 @@ public class StudentDisciplineMark
     public byte TryNumber { get; set; }
     public DateTime EvaluationDate { get; set; }
     public int TeacherId { get; set; }
-    public byte[]? StudentInitials { get; set; }
+    public string? StudentInitials { get; set; }
     public bool? IsBestTry { get; set; }
 
     public Student? Student { get; set; }

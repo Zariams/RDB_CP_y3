@@ -10,5 +10,7 @@ public interface IRepository<TEntity> where TEntity : class
     Task AddAsync(TEntity entity, CancellationToken cancellationToken = default);
     Task UpdateAsync(TEntity entity, CancellationToken cancellationToken = default);
     Task RemoveAsync(TEntity entity, CancellationToken cancellationToken = default);
+    IQueryable<TEntity> Query();
+    IQueryable<TEntity> Query(Expression<Func<TEntity, bool>> predicate);
 }
 
