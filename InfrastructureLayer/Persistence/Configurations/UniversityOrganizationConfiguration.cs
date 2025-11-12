@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -19,9 +20,13 @@ public class UniversityOrganizationConfiguration : IEntityTypeConfiguration<Univ
             .IsRequired()
             .HasMaxLength(75);
 
-        builder.Property(uo => uo.TypeId)
+        builder.Property(uo => uo.Type)
+            .HasConversion(
+                type => type.Value,
+                value => UniversityOrganizationType.From(value))
             .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .HasColumnName("TypeId");
 
         builder.HasOne(uo => uo.Parent)
             .WithMany(uo => uo.Children)

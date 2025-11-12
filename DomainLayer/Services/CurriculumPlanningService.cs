@@ -235,7 +235,7 @@ public class CurriculumPlanningService : ICurriculumPlanningService
         var speciality = await _universityOrganizationRepository.GetByIdAsync(specialityId, cancellationToken)
                         ?? throw new NotFoundException($"University organization {specialityId} was not found.");
 
-        if (!string.Equals(speciality.TypeId, "спеціальність", StringComparison.OrdinalIgnoreCase))
+        if (speciality.Type != UniversityOrganizationType.Speciality)
         {
             throw new DomainException($"Organization {specialityId} is not a speciality node.");
         }
