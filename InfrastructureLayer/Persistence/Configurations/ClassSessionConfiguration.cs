@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -15,10 +16,13 @@ public class ClassSessionConfiguration : IEntityTypeConfiguration<ClassSession>
         builder.Property(c => c.Id)
             .ValueGeneratedOnAdd();
 
-        builder.Property(c => c.ClassTypeId)
+        builder.Property(c => c.ClassType)
             .IsRequired()
             .HasMaxLength(16)
-            .HasColumnName("ClassTypeId");
+            .HasColumnName("ClassTypeId")
+            .HasConversion(
+                v => v.Value,
+                v => ClassType.From(v));
 
         builder.Property(c => c.Name)
             .IsRequired()

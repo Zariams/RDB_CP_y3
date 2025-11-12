@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -43,7 +44,10 @@ public class StudentConfiguration : IEntityTypeConfiguration<Student>
             .HasColumnType("tinyint");
 
         builder.Property(s => s.Gender)
-            .HasMaxLength(8);
+            .HasMaxLength(8)
+            .HasConversion(
+                v => v.HasValue ? v.Value.Value : null,
+                v => v == null ? null : Gender.From(v));
 
         builder.HasOne(s => s.Group)
             .WithMany(u => u.Students)

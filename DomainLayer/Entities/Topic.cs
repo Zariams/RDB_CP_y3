@@ -11,5 +11,6 @@ public class Topic
 
     public Discipline? Discipline { get; set; }
     public ICollection<ClassSession> Classes { get; set; } = new List<ClassSession>();
+    public ICollection<ClassResource> Resources { get; set; } = new List<ClassResource>();
 }
 

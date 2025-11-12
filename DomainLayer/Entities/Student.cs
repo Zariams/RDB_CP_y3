@@ -1,5 +1,5 @@
-using System;
 using System.Collections.Generic;
+using DomainLayer.ValueObjects;
 
 namespace DomainLayer.Entities;
 
@@ -17,11 +17,11 @@ public class Student
     public double? AverageScore { get; set; }
     public byte? ScoreCount { get; set; }
     public int? SpecialityId { get; set; }
-    public string? Gender { get; set; }
+    public Gender? Gender { get; set; }
 
     public UniversityOrganization? Group { get; set; }
     public UniversityOrganization? Speciality { get; set; }
     public ICollection<StudentClassMark> ClassMarks { get; set; } = new List<StudentClassMark>();
     public ICollection<StudentDisciplineMark> DisciplineMarks { get; set; } = new List<StudentDisciplineMark>();
+    public ICollection<StudentSubmission> Submissions { get; set; } = new List<StudentSubmission>();
 }
-

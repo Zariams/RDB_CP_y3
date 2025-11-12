@@ -11,9 +11,11 @@ public class StudentClassMark
     public DateTime EvaluationDate { get; set; }
     public int? TeacherId { get; set; }
     public bool? IsBestTry { get; set; }
+    public int? SubmissionId { get; set; }
 
     public Student? Student { get; set; }
     public ClassSession? Class { get; set; }
     public Teacher? Teacher { get; set; }
+    public StudentSubmission? Submission { get; set; }
 }
 

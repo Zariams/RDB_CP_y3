@@ -18,6 +18,9 @@ public class UnitOfWork : IUnitOfWork
         Students = new StudentRepository(_context);
         StudentClassMarks = new StudentClassMarkRepository(_context);
         StudentDisciplineMarks = new StudentDisciplineMarkRepository(_context);
+        StudentSubmissions = new StudentSubmissionRepository(_context);
+        StudentSubmissionAttachments = new StudentSubmissionAttachmentRepository(_context);
+        ClassResources = new ClassResourceRepository(_context);
         Teachers = new TeacherRepository(_context);
         TeacherDisciplineRoles = new TeacherDisciplineRoleRepository(_context);
         TeacherOccupations = new TeacherOccupationRepository(_context);
@@ -31,6 +34,9 @@ public class UnitOfWork : IUnitOfWork
     public IStudentRepository Students { get; }
     public IStudentClassMarkRepository StudentClassMarks { get; }
     public IStudentDisciplineMarkRepository StudentDisciplineMarks { get; }
+    public IStudentSubmissionRepository StudentSubmissions { get; }
+    public IStudentSubmissionAttachmentRepository StudentSubmissionAttachments { get; }
+    public IClassResourceRepository ClassResources { get; }
     public ITeacherRepository Teachers { get; }
     public ITeacherDisciplineRoleRepository TeacherDisciplineRoles { get; }
     public ITeacherOccupationRepository TeacherOccupations { get; }

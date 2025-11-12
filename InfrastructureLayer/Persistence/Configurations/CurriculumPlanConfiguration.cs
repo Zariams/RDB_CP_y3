@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -19,9 +20,13 @@ public class CurriculumPlanConfiguration : IEntityTypeConfiguration<CurriculumPl
             .IsRequired()
             .HasMaxLength(100);
 
-        builder.Property(cp => cp.TypeId)
+        builder.Property(cp => cp.Type)
             .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .HasColumnName("TypeId")
+            .HasConversion(
+                v => v.Value,
+                v => CurriculumPlanType.From(v));
 
         builder.Property(cp => cp.PlannedHours);
 

@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -10,11 +11,15 @@ public class TeacherOccupationConfiguration : IEntityTypeConfiguration<TeacherOc
     {
         builder.ToTable("teacheroccupation");
 
-        builder.HasKey(to => new { to.TeacherId, to.OrganizationId, to.OccupationTypeId });
+        builder.HasKey(to => new { to.TeacherId, to.OrganizationId, to.OccupationType });
 
-        builder.Property(to => to.OccupationTypeId)
+        builder.Property(to => to.OccupationType)
             .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .HasColumnName("OccupationTypeId")
+            .HasConversion(
+                v => v.Value,
+                v => TeacherOccupationType.From(v));
 
         builder.Property(to => to.StartDate)
             .HasColumnType("date");

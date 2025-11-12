@@ -1,4 +1,5 @@
 using System;
+using DomainLayer.ValueObjects;
 
 namespace DomainLayer.Entities;
 
@@ -7,7 +8,7 @@ public class StudentDisciplineMark
     public int StudentId { get; set; }
     public int DisciplineId { get; set; }
     public byte MarkHundred { get; set; }
-    public string MarkNational { get; set; } = string.Empty;
+    public NationalMark MarkNational { get; set; } = NationalMark.Satisfactory;
     public byte TryNumber { get; set; }
     public DateTime EvaluationDate { get; set; }
     public int TeacherId { get; set; }
@@ -18,4 +19,3 @@ public class StudentDisciplineMark
     public Discipline? Discipline { get; set; }
     public Teacher? Teacher { get; set; }
 }
-

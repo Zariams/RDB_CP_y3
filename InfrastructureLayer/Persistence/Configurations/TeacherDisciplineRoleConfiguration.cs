@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,9 +13,13 @@ public class TeacherDisciplineRoleConfiguration : IEntityTypeConfiguration<Teach
 
         builder.HasKey(tdr => new { tdr.TeacherId, tdr.DisciplineId });
 
-        builder.Property(tdr => tdr.DisciplineRoleId)
+        builder.Property(tdr => tdr.Role)
             .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .HasColumnName("DisciplineRoleId")
+            .HasConversion(
+                v => v.Value,
+                v => TeacherDisciplineRoleType.From(v));
 
         builder.HasOne(tdr => tdr.Teacher)
             .WithMany(t => t.DisciplineRoles)

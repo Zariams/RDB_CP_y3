@@ -23,6 +23,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<TeacherOccupation> TeacherOccupations => Set<TeacherOccupation>();
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<UniversityOrganization> UniversityOrganizations => Set<UniversityOrganization>();
+    public DbSet<ClassResource> ClassResources => Set<ClassResource>();
+    public DbSet<StudentSubmission> StudentSubmissions => Set<StudentSubmission>();
+    public DbSet<StudentSubmissionAttachment> StudentSubmissionAttachments => Set<StudentSubmissionAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

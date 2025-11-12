@@ -1,4 +1,5 @@
 using DomainLayer.Entities;
+using DomainLayer.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -17,7 +18,10 @@ public class StudentDisciplineMarkConfiguration : IEntityTypeConfiguration<Stude
 
         builder.Property(sdm => sdm.MarkNational)
             .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .HasConversion(
+                v => v.Value,
+                v => NationalMark.From(v));
 
         builder.Property(sdm => sdm.TryNumber)
             .HasColumnType("tinyint");
