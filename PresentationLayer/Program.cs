@@ -1,10 +1,14 @@
 
+using InfrastructureLayer.Persistence.DbContexts;
 using InfrastructureLayer.Persistence.Identity;
+using InfrastructureLayer.Services;
+using InfrastructureLayer.Settings;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PresentationLayer.Components;
 using PresentationLayer.Components.Account;
+using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 
 namespace PresentationLayer
 {
@@ -30,11 +34,32 @@ namespace PresentationLayer
                 })
                 .AddIdentityCookies();
 
-            var identityConnectionString = builder.Configuration.GetConnectionString("IdentityConnection")
-                ?? throw new InvalidOperationException("Connection string 'IdentityConnection' not found.");
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.Configure<DatabaseSettings>(builder.Configuration.GetSection(DatabaseSettings.SectionName));
+            builder.Services.AddScoped<IRoleConnectionStringProvider, RoleConnectionStringProvider>();
+
+            var databaseSettings = builder.Configuration
+                .GetSection(DatabaseSettings.SectionName)
+                .Get<DatabaseSettings>()
+                ?? throw new InvalidOperationException($"Configuration section '{DatabaseSettings.SectionName}' is missing.");
+
+            var identityConnection = databaseSettings.GetConnection(databaseSettings.IdentityConnectionKey);
+            if (string.IsNullOrWhiteSpace(identityConnection))
+            {
+                throw new InvalidOperationException(
+                    $"Identity connection string '{databaseSettings.IdentityConnectionKey}' is not configured.");
+            }
+
+            builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
+            {
+                var connectionStringProvider = serviceProvider.GetRequiredService<IRoleConnectionStringProvider>();
+                var connectionString = connectionStringProvider.GetConnectionString();
+
+                options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
+            });
 
             builder.Services.AddDbContext<ApplicationIdentityDbContext>(options =>
-                options.UseSqlServer(identityConnectionString, sql =>
+                options.UseSqlServer(identityConnection, sql =>
                     sql.MigrationsAssembly(typeof(ApplicationIdentityDbContext).Assembly.FullName)));
             builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
