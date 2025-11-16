@@ -18,6 +18,9 @@ using PresentationLayer.Components.Account;
 using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using ApplicationLayer.Services.Public;
 using ApplicationLayer.Services.Public.Impl;
+using Microsoft.AspNetCore.Localization;
+using System.Globalization;
+using ApplicationLayer;
 
 namespace PresentationLayer
 {
@@ -31,16 +34,21 @@ namespace PresentationLayer
             builder.Services.AddRazorComponents()
                 .AddInteractiveServerComponents();
 
+            // Logging
+            builder.Logging.ClearProviders();
+            builder.Logging.AddConsole();
+            builder.Logging.AddDebug();
+
             builder.Services.AddCascadingAuthenticationState();
             builder.Services.AddScoped<IdentityUserAccessor>();
             builder.Services.AddScoped<IdentityRedirectManager>();
             builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
             builder.Services.AddAuthentication(options =>
-                {
-                    options.DefaultScheme = IdentityConstants.ApplicationScheme;
-                    options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
-                })
+            {
+                options.DefaultScheme = IdentityConstants.ApplicationScheme;
+                options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+            })
                 .AddIdentityCookies();
 
             builder.Services.AddAuthorization(options =>
@@ -114,6 +122,8 @@ namespace PresentationLayer
                 });
             });
             builder.Services.AddMemoryCache();
+            builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+          
             builder.Services.AddScoped<IAuthorizationHandler, OwnsDisciplineHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, TeacherManageTopicHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, TeacherManageClassHandler>();
@@ -145,17 +155,22 @@ namespace PresentationLayer
                     $"Identity connection string '{databaseSettings.IdentityConnectionKey}' is not configured.");
             }
 
+            var mySqlServerVersion = new MySqlServerVersion(new Version(8, 0, 34));
+
             builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
             {
                 var connectionStringProvider = serviceProvider.GetRequiredService<IRoleConnectionStringProvider>();
                 var connectionString = connectionStringProvider.GetConnectionString();
 
-                options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
+                options.UseMySql(connectionString, mySqlServerVersion)
+                      .EnableDetailedErrors()
+                      .EnableSensitiveDataLogging();
             });
 
             builder.Services.AddDbContext<ApplicationIdentityDbContext>(options =>
-                options.UseSqlServer(identityConnection, sql =>
-                    sql.MigrationsAssembly(typeof(ApplicationIdentityDbContext).Assembly.FullName)));
+                options.UseMySql(identityConnection, mySqlServerVersion)
+                       .EnableDetailedErrors()
+                       .EnableSensitiveDataLogging());
             builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
             builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
@@ -175,10 +190,20 @@ namespace PresentationLayer
 
             var app = builder.Build();
 
+            var supportedCultures = new[] { new CultureInfo("en"), new CultureInfo("uk") };
+            var requestLocalizationOptions = new RequestLocalizationOptions
+            {
+                DefaultRequestCulture = new RequestCulture("en"),
+                SupportedCultures = supportedCultures,
+                SupportedUICultures = supportedCultures
+            };
+            app.UseRequestLocalization(requestLocalizationOptions);
+
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
             {
                 app.UseMigrationsEndPoint();
+                app.UseDeveloperExceptionPage();
             }
             else
             {
@@ -194,6 +219,10 @@ namespace PresentationLayer
 
             app.MapRazorComponents<App>()
                 .AddInteractiveServerRenderMode();
+
+            // Debug endpoints
+            app.MapGet("/debug/ping", () => Results.Ok(new { ok = true, time = DateTimeOffset.UtcNow }));
+            app.MapGet("/debug/env", (IWebHostEnvironment env) => Results.Ok(new { env.EnvironmentName, env.ApplicationName, env.ContentRootPath }));
 
             // Add additional endpoints required by the Identity /Account Razor components.
             app.MapAdditionalIdentityEndpoints();

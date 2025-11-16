@@ -17,6 +17,7 @@ namespace ApplicationLayer.Services.Authorization
         public const string StudentCanViewOwnMarks = "StudentCanViewOwnMarks";
         public const string StudentCanViewOwnSubmissions = "StudentCanViewOwnSubmissions";
         public const string StudentCanViewOwnRatings = "StudentCanViewOwnRatings";
+        public const string StudentCanAccessDiscipline = "StudentCanAccessDiscipline";
     }
 }
 
