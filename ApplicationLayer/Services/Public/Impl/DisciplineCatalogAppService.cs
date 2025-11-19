@@ -64,7 +64,7 @@ public sealed class DisciplineCatalogAppService : IDisciplineCatalogAppService
         return result;
     }
 
-    public async Task<DisciplineDetailDto?> GetDisciplineByIdAsync(short id, CancellationToken ct = default)
+    public async Task<DisciplineDetailDto?> GetDisciplineByIdAsync(int id, CancellationToken ct = default)
     {
         var entity = await _uow.Disciplines.GetByIdAsync(id, ct);
         if (entity is null) return null;
@@ -76,6 +76,23 @@ public sealed class DisciplineCatalogAppService : IDisciplineCatalogAppService
             ControlType = entity.ControlTypeId,
             Topics = null // optional for guest; can be added later
         };
+    }
+
+    public async Task<int> GetDisciplinesCountAsync(CancellationToken ct = default)
+    {
+        if (_cache.TryGetValue("public:disciplines:count:v1", out int cached))
+        {
+            return cached;
+        }
+
+        var count = _uow.Disciplines.Query().Count();
+        
+        _cache.Set("public:disciplines:count:v1", count, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
+        });
+
+        return await Task.FromResult(count);
     }
 }
 

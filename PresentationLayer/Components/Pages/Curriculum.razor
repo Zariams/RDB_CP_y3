@@ -1,0 +1,329 @@
+@page "/curriculum"
+@using ApplicationLayer.DTOs.Public
+@using ApplicationLayer.Services.Public
+@inject IOrganizationBrowseAppService OrganizationService
+@inject ICurriculumBrowseAppService CurriculumService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Навчальний план - Система управління навчальним процесом</PageTitle>
+
+<div class="curriculum-page">
+    <div class="page-header">
+        <h1><i class="fas fa-book"></i> Навчальний план</h1>
+        <p class="page-description">Ознайомтеся з навчальними планами за спеціальностями та роками набору</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="curriculum-content">
+            <div class="selection-panel">
+                <div class="form-group">
+                    <label for="speciality-select">Спеціальність:</label>
+                    <div class="speciality-search-container">
+                        <div class="search-input-wrapper">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" 
+                                   class="form-control speciality-search" 
+                                   placeholder="Пошук спеціальності..." 
+                                   value="@specialitySearchTerm" 
+                                   @oninput="OnSearchTermChanged"
+                                   @onfocus="ShowSpecialityDropdown"
+                                   @onblur="HideSpecialityDropdown" />
+                        </div>
+                        @if (showSpecialityDropdown && filteredSpecialities.Any())
+                        {
+                            <div class="speciality-dropdown">
+                                @foreach (var speciality in filteredSpecialities)
+                                {
+                                    <div class="speciality-option @(selectedSpecialityId == speciality.Id ? "selected" : "")"
+                                         @onclick="() => SelectSpeciality(speciality.Id)"
+                                         @onmousedown:preventDefault="true">
+                                        @speciality.Name
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if (selectedSpecialityId > 0 && selectedSpeciality != null)
+                        {
+                            <div class="selected-speciality">
+                                <span>@selectedSpeciality.Name</span>
+                                <button type="button" class="clear-selection" @onclick="ClearSpecialitySelection" title="Очистити вибір">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @if (selectedSpecialityId > 0)
+                {
+                    <div class="form-group">
+                        <label for="year-select">Рік набору:</label>
+                        <select id="year-select" class="form-control" @bind="selectedEnrollYear" @bind:after="OnYearChanged">
+                            <option value="">-- Оберіть рік --</option>
+                            @foreach (var year in enrollYears)
+                            {
+                                <option value="@year">@year</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                @if (selectedSpecialityId > 0 && selectedEnrollYear > 0)
+                {
+                    <div class="form-group">
+                        <label>Семестр:</label>
+                        <div class="semester-tabs">
+                            @foreach (var semester in semesters)
+                            {
+                                <button class="semester-tab @(selectedSemesterId == semester.Id ? "active" : "")"
+                                        @onclick="() => SelectSemester(semester.Id)">
+                                    @semester.Name
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (selectedSemesterId > 0 && disciplines.Count > 0)
+            {
+                <div class="disciplines-panel">
+                    <h2>Дисципліни семестру</h2>
+                    <div class="disciplines-list">
+                        @foreach (var discipline in disciplines)
+                        {
+                            <div class="discipline-card">
+                                <div class="discipline-header">
+                                    <h3>@discipline.Name</h3>
+                                    @if (discipline.PlannedHours.HasValue)
+                                    {
+                                        <span class="discipline-hours">
+                                            <i class="fas fa-clock"></i> @discipline.PlannedHours год.
+                                        </span>
+                                    }
+                                </div>
+                                <div class="discipline-actions">
+                                    @if (discipline.DisciplineId.HasValue)
+                                    {
+                                        <a href="/disciplines/@discipline.DisciplineId.Value" class="btn-link">
+                                            <i class="fas fa-info-circle"></i> Деталі
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="btn-link-disabled">
+                                            <i class="fas fa-info-circle"></i> Деталі недоступні
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else if (selectedSpecialityId > 0 && selectedEnrollYear > 0 && selectedSemesterId > 0 && disciplines.Count == 0)
+            {
+                <div class="empty-message">
+                    <i class="fas fa-inbox"></i>
+                    <p>Дисципліни для обраного семестру не знайдено</p>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<SpecialityDto> specialities = new List<SpecialityDto>();
+    private IReadOnlyList<SpecialityDto> filteredSpecialities = new List<SpecialityDto>();
+    private IReadOnlyList<short> enrollYears = new List<short>();
+    private IReadOnlyList<SemesterDto> semesters = new List<SemesterDto>();
+    private IReadOnlyList<CurriculumNodeDto> disciplines = new List<CurriculumNodeDto>();
+
+    private short selectedSpecialityId;
+    private short selectedEnrollYear;
+    private int selectedSemesterId;
+    private string specialitySearchTerm = string.Empty;
+    private bool showSpecialityDropdown = false;
+
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    private SpecialityDto? selectedSpeciality => specialities.FirstOrDefault(s => s.Id == selectedSpecialityId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadSpecialities();
+            isLoading = false;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadSpecialities()
+    {
+        var departments = new List<DepartmentDto>();
+        var faculties = await OrganizationService.GetFacultiesAsync();
+        
+        foreach (var faculty in faculties)
+        {
+            var depts = await OrganizationService.GetDepartmentsByFacultyAsync(faculty.Id);
+            departments.AddRange(depts);
+        }
+
+        var allSpecialities = new List<SpecialityDto>();
+        foreach (var dept in departments)
+        {
+            var specs = await OrganizationService.GetSpecialitiesByDepartmentAsync(dept.Id);
+            allSpecialities.AddRange(specs);
+        }
+
+        specialities = allSpecialities;
+        FilterSpecialities();
+    }
+
+    private void FilterSpecialities()
+    {
+        if (string.IsNullOrWhiteSpace(specialitySearchTerm))
+        {
+            filteredSpecialities = specialities;
+        }
+        else
+        {
+            var term = specialitySearchTerm.Trim().ToLowerInvariant();
+            filteredSpecialities = specialities
+                .Where(s => s.Name.ToLowerInvariant().Contains(term))
+                .ToList();
+        }
+        StateHasChanged();
+    }
+
+    private void OnSearchTermChanged(ChangeEventArgs e)
+    {
+        specialitySearchTerm = e.Value?.ToString() ?? string.Empty;
+        FilterSpecialities();
+        showSpecialityDropdown = true;
+    }
+
+    private void ShowSpecialityDropdown()
+    {
+        showSpecialityDropdown = true;
+        FilterSpecialities();
+    }
+
+    private void HideSpecialityDropdown()
+    {
+        // Delay hiding to allow click events to fire
+        Task.Delay(200).ContinueWith(_ => InvokeAsync(() =>
+        {
+            showSpecialityDropdown = false;
+            StateHasChanged();
+        }));
+    }
+
+    private async Task SelectSpeciality(short specialityId)
+    {
+        selectedSpecialityId = specialityId;
+        specialitySearchTerm = string.Empty;
+        showSpecialityDropdown = false;
+        await OnSpecialityChanged();
+    }
+
+    private async Task ClearSpecialitySelection()
+    {
+        selectedSpecialityId = 0;
+        specialitySearchTerm = string.Empty;
+        showSpecialityDropdown = false;
+        await OnSpecialityChanged();
+    }
+
+    private async Task OnSpecialityChanged()
+    {
+        selectedEnrollYear = 0;
+        selectedSemesterId = 0;
+        enrollYears = new List<short>();
+        semesters = new List<SemesterDto>();
+        disciplines = new List<CurriculumNodeDto>();
+        errorMessage = null;
+
+        if (selectedSpecialityId > 0)
+        {
+            try
+            {
+                enrollYears = await CurriculumService.GetEnrollYearsAsync(selectedSpecialityId);
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка завантаження років набору: {ex.Message}";
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OnYearChanged()
+    {
+        selectedSemesterId = 0;
+        semesters = new List<SemesterDto>();
+        disciplines = new List<CurriculumNodeDto>();
+        errorMessage = null;
+
+        if (selectedSpecialityId > 0 && selectedEnrollYear > 0)
+        {
+            try
+            {
+                semesters = await CurriculumService.GetSemestersAsync(selectedEnrollYear);
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка завантаження семестрів: {ex.Message}";
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task SelectSemester(int semesterId)
+    {
+        selectedSemesterId = semesterId;
+        disciplines = new List<CurriculumNodeDto>();
+        errorMessage = null;
+
+        if (selectedSpecialityId > 0 && selectedEnrollYear > 0 && selectedSemesterId > 0)
+        {
+            try
+            {
+                disciplines = await CurriculumService.GetDisciplinesAsync(
+                    selectedSpecialityId, 
+                    selectedEnrollYear, 
+                    selectedSemesterId);
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка завантаження дисциплін: {ex.Message}";
+                StateHasChanged();
+            }
+        }
+    }
+}
+

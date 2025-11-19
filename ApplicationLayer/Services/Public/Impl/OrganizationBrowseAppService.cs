@@ -31,7 +31,13 @@ public sealed class OrganizationBrowseAppService : IOrganizationBrowseAppService
             ? orgs
             : orgs.Where(o => (string)o.Type != "група").ToList();
 
-        var byParent = allowed.GroupBy(o => o.ParentId)
+        // Separate root nodes (null ParentId) from child nodes
+        var rootNodes = allowed.Where(o => o.ParentId == null).ToList();
+        var childNodes = allowed.Where(o => o.ParentId != null).ToList();
+
+        // Group child nodes by ParentId (now guaranteed to be non-null)
+        var byParent = childNodes
+            .GroupBy(o => o.ParentId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
 
         OrganizationNodeDto MapNode(DomainLayer.Entities.UniversityOrganization o)
@@ -49,15 +55,16 @@ public sealed class OrganizationBrowseAppService : IOrganizationBrowseAppService
             };
         }
 
-        var roots = byParent.TryGetValue(null, out var rootList)
-            ? rootList.Select(MapNode).ToList()
-            : new List<OrganizationNodeDto>();
+        var roots = rootNodes.Select(MapNode).ToList();
 
         var result = roots;
+        if (!string.IsNullOrEmpty(cacheKey))
+        {
         _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
         });
+        }
         return result;
     }
 
@@ -101,6 +108,57 @@ public sealed class OrganizationBrowseAppService : IOrganizationBrowseAppService
             Name = s.Name,
             DepartmentId = (short)(s.ParentId ?? 0)
         }).ToList();
+    }
+
+    public async Task<int> GetFacultiesCountAsync(CancellationToken ct = default)
+    {
+        if (_cache.TryGetValue("public:org:faculties:count:v1", out int cached))
+        {
+            return cached;
+        }
+
+        var count = _uow.UniversityOrganizations.Query(x => (string)x.Type == "факультет").Count();
+        
+        _cache.Set("public:org:faculties:count:v1", count, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
+        });
+
+        return await Task.FromResult(count);
+    }
+
+    public async Task<int> GetDepartmentsCountAsync(CancellationToken ct = default)
+    {
+        if (_cache.TryGetValue("public:org:departments:count:v1", out int cached))
+        {
+            return cached;
+        }
+
+        var count = _uow.UniversityOrganizations.Query(x => (string)x.Type == "кафедра").Count();
+        
+        _cache.Set("public:org:departments:count:v1", count, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
+        });
+
+        return await Task.FromResult(count);
+    }
+
+    public async Task<int> GetSpecialitiesCountAsync(CancellationToken ct = default)
+    {
+        if (_cache.TryGetValue("public:org:specialities:count:v1", out int cached))
+        {
+            return cached;
+        }
+
+        var count = _uow.UniversityOrganizations.Query(x => (string)x.Type == "спеціальність").Count();
+        
+        _cache.Set("public:org:specialities:count:v1", count, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
+        });
+
+        return await Task.FromResult(count);
     }
 }
 

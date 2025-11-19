@@ -1,0 +1,70 @@
+@page "/organization"
+@using ApplicationLayer.DTOs.Public
+@using ApplicationLayer.Services.Public
+@inject IOrganizationBrowseAppService OrganizationService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Організація - Система управління навчальним процесом</PageTitle>
+
+<div class="organization-page">
+    <div class="page-header">
+        <h1><i class="fas fa-sitemap"></i> Організаційна структура</h1>
+        <p class="page-description">Перегляньте структуру університету: факультети, кафедри та спеціальності</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="organization-content">
+            <div class="org-tree-container">
+                <div class="org-tree">
+                    @if (organizationTree != null && organizationTree.Count > 0)
+                    {
+                        @foreach (var node in organizationTree)
+                        {
+                            <OrgTreeNode Node="node" Level="0" />
+                        }
+                    }
+                    else
+                    {
+                        <p class="empty-message">Організаційна структура не знайдена</p>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<OrganizationNodeDto>? organizationTree;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            organizationTree = await OrganizationService.GetOrganizationTreeAsync(includeGroups: false);
+            isLoading = false;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+            isLoading = false;
+        }
+    }
+}
+

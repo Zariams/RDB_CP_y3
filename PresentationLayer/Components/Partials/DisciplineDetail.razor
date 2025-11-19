@@ -1,0 +1,102 @@
+@using ApplicationLayer.DTOs.Public
+@using ApplicationLayer.Services.Public
+@inject IDisciplineCatalogAppService DisciplineService
+@inject NavigationManager NavigationManager
+
+<div class="discipline-detail-page">
+    <div class="detail-header">
+        <button class="back-button" @onclick="GoBack">
+            <i class="fas fa-arrow-left"></i> Назад до каталогу
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (discipline is not null)
+    {
+        <div class="discipline-detail-content">
+            <div class="discipline-main">
+                <h1>@discipline?.Name</h1>
+                <div class="discipline-meta">
+                    <span class="control-type-badge">@discipline?.ControlType</span>
+                </div>
+            </div>
+
+            @if (discipline?.Topics != null && discipline?.Topics.Count > 0)
+            {
+                <div class="topics-section">
+                    <h2><i class="fas fa-list"></i> Темы дисципліни</h2>
+                    <div class="topics-list">
+                        @foreach (var topic in discipline?.Topics.OrderBy(t => t.OrderNumber))
+                        {
+                            <div class="topic-item">
+                                <span class="topic-number">@topic.OrderNumber.</span>
+                                <span class="topic-name">@topic.Name</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="empty-message">
+            <i class="fas fa-exclamation-circle"></i>
+            <p>Дисципліну не знайдено</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public int DisciplineId { get; set; }
+
+    private DisciplineDetailDto? discipline;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDiscipline();
+    }
+
+    private async Task LoadDiscipline()
+    {
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            discipline = await DisciplineService.GetDisciplineByIdAsync(DisciplineId);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/disciplines");
+    }
+}
+

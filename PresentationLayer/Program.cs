@@ -125,7 +125,7 @@ namespace PresentationLayer
             });
             builder.Services.AddMemoryCache();
             builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
-            
+          
             // Theme service - Scoped to match IJSRuntime lifecycle
             builder.Services.AddScoped<PresentationLayer.Services.ThemeService>();
           

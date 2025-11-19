@@ -1,0 +1,76 @@
+@using ApplicationLayer.DTOs.Public
+
+<div class="org-node" data-level="@Level">
+    <div class="org-node-content @(IsExpanded ? "expanded" : "")">
+        @if (Node.Children.Count > 0)
+        {
+            <button class="org-node-toggle" @onclick="ToggleExpand">
+                <i class="fas @(IsExpanded ? "fa-chevron-down" : "fa-chevron-right")"></i>
+            </button>
+        }
+        else
+        {
+            <span class="org-node-spacer"></span>
+        }
+        <div class="org-node-info">
+            <i class="fas @GetTypeIcon(Node.Type) org-node-icon"></i>
+            <span class="org-node-name">@Node.Name</span>
+            <span class="org-node-type">(@GetTypeLabel(Node.Type))</span>
+        </div>
+    </div>
+    @if (IsExpanded && Node.Children.Count > 0)
+    {
+        <div class="org-node-children">
+            @foreach (var child in Node.Children)
+            {
+                <OrgTreeNode Node="child" Level="@(Level + 1)" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public OrganizationNodeDto Node { get; set; } = null!;
+
+    [Parameter]
+    public int Level { get; set; }
+
+    private bool IsExpanded { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // All nodes collapsed by default
+        IsExpanded = false;
+    }
+
+    private void ToggleExpand()
+    {
+        IsExpanded = !IsExpanded;
+    }
+
+    private string GetTypeIcon(string type)
+    {
+        return type switch
+        {
+            "факультет" => "fa-university",
+            "кафедра" => "fa-building",
+            "спеціальність" => "fa-graduation-cap",
+            "група" => "fa-users",
+            _ => "fa-folder"
+        };
+    }
+
+    private string GetTypeLabel(string type)
+    {
+        return type switch
+        {
+            "факультет" => "Факультет",
+            "кафедра" => "Кафедра",
+            "спеціальність" => "Спеціальність",
+            "група" => "Група",
+            _ => type
+        };
+    }
+}
+

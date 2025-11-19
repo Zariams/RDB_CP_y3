@@ -1,0 +1,160 @@
+@using ApplicationLayer.DTOs.Public
+@using ApplicationLayer.Services.Public
+@inject IDisciplineCatalogAppService DisciplineService
+
+<div class="discipline-list-page">
+    <div class="page-header">
+        <h1><i class="fas fa-list-ul"></i> Каталог дисциплін</h1>
+        <p class="page-description">Дослідіть повний каталог дисциплін, що викладаються в університеті</p>
+    </div>
+
+    <div class="search-panel">
+        <div class="search-box">
+            <i class="fas fa-search"></i>
+            <input type="text" 
+                   class="search-input" 
+                   placeholder="Пошук дисциплін..." 
+                   @bind="searchTerm" 
+                   @bind:event="oninput"
+                   @onkeypress="HandleKeyPress" />
+            <button class="search-button" @onclick="Search">
+                <i class="fas fa-search"></i> Пошук
+            </button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (pagedResult is not null)
+    {
+        <div class="results-section">
+            <div class="results-header">
+                <p class="results-count">
+                    Знайдено: <strong>@pagedResult?.TotalCount</strong> дисциплін
+                </p>
+            </div>
+
+            @if (pagedResult?.Items.Count > 0)
+            {
+                <div class="disciplines-grid">
+                    @foreach (var discipline in pagedResult?.Items)
+                    {
+                        <div class="discipline-item">
+                            <div class="discipline-item-header">
+                                <h3>@discipline.Name</h3>
+                                <span class="control-type-badge">@discipline.ControlType</span>
+                            </div>
+                            <div class="discipline-item-actions">
+                                <a href="/disciplines/@discipline.Id" class="btn-link">
+                                    <i class="fas fa-info-circle"></i> Деталі
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                @if (pagedResult?.TotalCount > pageSize)
+                {
+                    <div class="pagination">
+                        <button class="pagination-btn" 
+                                disabled="@(currentPage <= 1)" 
+                                @onclick="() => ChangePage(currentPage - 1)">
+                            <i class="fas fa-chevron-left"></i> Попередня
+                        </button>
+                        <span class="pagination-info">
+                            Сторінка @currentPage з @totalPages
+                        </span>
+                        <button class="pagination-btn" 
+                                disabled="@(currentPage >= totalPages)" 
+                                @onclick="() => ChangePage(currentPage + 1)">
+                            Наступна <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="empty-message">
+                    <i class="fas fa-inbox"></i>
+                    <p>Дисципліни не знайдено</p>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private PagedResultDto<DisciplineListItemDto>? pagedResult;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private const int pageSize = 20;
+    private int totalPages => pagedResult != null ? (int)Math.Ceiling(pagedResult.TotalCount / (double)pageSize) : 0;
+
+    private bool isLoading = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplines();
+    }
+
+    private async Task LoadDisciplines()
+    {
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            pagedResult = await DisciplineService.SearchDisciplinesAsync(
+                string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm.Trim(),
+                currentPage,
+                pageSize);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Search()
+    {
+        currentPage = 1;
+        await LoadDisciplines();
+    }
+
+    private async Task ChangePage(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            await LoadDisciplines();
+        }
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+}
+

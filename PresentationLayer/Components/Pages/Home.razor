@@ -1,7 +1,122 @@
 ﻿@page "/"
+@inject IOrganizationBrowseAppService OrganizationService
+@inject IDisciplineCatalogAppService DisciplineService
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Головна - Система управління навчальним процесом</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="home-page">
+    <div class="hero-section">
+        <div class="hero-content">
+            <div class="hero-text">
+                <h1 class="hero-title">
+                    Національний аерокосмічний університет<br />
+                    "Харківський авіаційний інститут"
+                </h1>
+                <p class="hero-subtitle">
+                    Разом з нами підкорювати небо стає можливим
+                </p>
+            </div>            
+        </div>
+    </div>
 
-Welcome to your new app.
+    @if (isLoading)
+    {
+        <div class="stats-section">
+            <div class="stats-container">
+                <div class="stat-item">
+                    <div class="stat-number">...</div>
+                    <div class="stat-label">Завантаження...</div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="stats-section">
+            <div class="stats-container">
+                <div class="stat-item">
+                    <div class="stat-number">@facultiesCount</div>
+                    <div class="stat-label">Факультетів</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">@departmentsCount</div>
+                    <div class="stat-label">Кафедр</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">@specialitiesCount</div>
+                    <div class="stat-label">Спеціальностей</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">@disciplinesCount</div>
+                    <div class="stat-label">Дисциплін</div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="features-section">
+        <div class="features-container">
+            <h2 class="section-title">Абітурієнту</h2>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <i class="fas fa-sitemap feature-icon"></i>
+                    <h3>Організаційна структура</h3>
+                    <p>Перегляньте структуру університету: факультети, кафедри та спеціальності</p>
+                    <a href="/organization" class="feature-link">Дізнатися більше <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-book feature-icon"></i>
+                    <h3>Навчальні плани</h3>
+                    <p>Ознайомтеся з навчальними планами за спеціальностями та роками набору</p>
+                    <a href="/curriculum" class="feature-link">Переглянути <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-list-ul feature-icon"></i>
+                    <h3>Каталог дисциплін</h3>
+                    <p>Дослідіть повний каталог дисциплін, що викладаються в університеті</p>
+                    <a href="/disciplines" class="feature-link">Переглянути <i class="fas fa-arrow-right"></i></a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int facultiesCount;
+    private int departmentsCount;
+    private int specialitiesCount;
+    private int disciplinesCount;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tasks = new[]
+            {
+                OrganizationService.GetFacultiesCountAsync(),
+                OrganizationService.GetDepartmentsCountAsync(),
+                OrganizationService.GetSpecialitiesCountAsync(),
+                DisciplineService.GetDisciplinesCountAsync()
+            };
+
+            var results = await Task.WhenAll(tasks);
+            facultiesCount = results[0];
+            departmentsCount = results[1];
+            specialitiesCount = results[2];
+            disciplinesCount = results[3];
+        }
+        catch
+        {
+            // Set defaults on error
+            facultiesCount = 0;
+            departmentsCount = 0;
+            specialitiesCount = 0;
+            disciplinesCount = 0;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

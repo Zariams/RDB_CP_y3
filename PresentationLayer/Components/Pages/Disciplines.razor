@@ -1,0 +1,23 @@
+@page "/disciplines"
+@page "/disciplines/{Id:int}"
+@inject IDisciplineCatalogAppService DisciplineService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Дисципліни - Система управління навчальним процесом</PageTitle>
+
+<div class="disciplines-page">
+    @if (Id > 0)
+    {
+        <DisciplineDetail DisciplineId="Id" />
+    }
+    else
+    {
+        <DisciplineList />
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+}
+
