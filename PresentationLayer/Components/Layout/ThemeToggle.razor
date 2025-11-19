@@ -1,0 +1,56 @@
+@implements IAsyncDisposable
+@inject ThemeService ThemeService
+
+<button class="theme-toggle" @onclick="ToggleTheme" title="@GetToggleTitle()">
+    @if (currentTheme == "light")
+    {
+        <i class="fas fa-moon theme-icon"></i>
+    }
+    else
+    {
+        <i class="fas fa-sun theme-icon"></i>
+    }
+</button>
+
+@code {
+    private string currentTheme = "light";
+
+    protected override void OnInitialized()
+    {
+        currentTheme = ThemeService.CurrentTheme;
+        // Subscribe immediately in OnInitialized to ensure subscription happens before any disposal
+        ThemeService.ThemeChanged += OnThemeChanged;
+    }
+
+    private string GetToggleTitle()
+    {
+        return currentTheme == "light" 
+            ? "Перемкнути на темну тему" 
+            : "Перемкнути на світлу тему";
+    }
+
+    private async Task ToggleTheme()
+    {
+        await ThemeService.ToggleThemeAsync();
+        // Update local state immediately
+        currentTheme = ThemeService.CurrentTheme;
+        StateHasChanged();
+    }
+
+    private void OnThemeChanged(object? sender, string theme)
+    {
+        if (currentTheme != theme)
+        {
+            currentTheme = theme;
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Always unsubscribe to prevent memory leaks
+        ThemeService.ThemeChanged -= OnThemeChanged;
+        await Task.CompletedTask;
+    }
+}
+

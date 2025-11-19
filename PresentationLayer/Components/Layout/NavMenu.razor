@@ -1,73 +1,137 @@
 ﻿@implements IDisposable
-
 @inject NavigationManager NavigationManager
 
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">PresentationLayer</a>
+<div class="nav-menu-container">
+    <div class="nav-menu-header">
+        <h2 class="nav-menu-title">Меню</h2>
+    </div>
+
+    <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler')?.click()">
+        <nav class="flex-column">
+            <!-- Guest Menu (always visible) -->
+            <div class="nav-section">
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                        <i class="fas fa-home"></i> <span>Головна</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="organization">
+                        <i class="fas fa-building"></i> <span>Організація</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="curriculum">
+                        <i class="fas fa-book"></i> <span>Навчальний план</span>
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="disciplines">
+                        <i class="fas fa-list-ul"></i> <span>Дисципліни</span>
+                    </NavLink>
+                </div>
+            </div>
+
+            <!-- Student Menu -->
+            <AuthorizeView Roles="Student">
+                <div class="nav-section">
+                    <div class="nav-section-header">Студент</div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="student">
+                            <i class="fas fa-tachometer-alt"></i> <span>Панель</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="student/disciplines">
+                            <i class="fas fa-book-open"></i> <span>Мої дисципліни</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="student/submissions">
+                            <i class="fas fa-file-upload"></i> <span>Відправлення</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="student/marks">
+                            <i class="fas fa-star"></i> <span>Оцінки</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="student/rating">
+                            <i class="fas fa-trophy"></i> <span>Рейтинг</span>
+                        </NavLink>
+                    </div>
+                </div>
+            </AuthorizeView>
+
+            <!-- Teacher Menu -->
+            <AuthorizeView Roles="Teacher">
+                <div class="nav-section">
+                    <div class="nav-section-header">Викладач</div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="teacher">
+                            <i class="fas fa-tachometer-alt"></i> <span>Панель</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="teacher/disciplines">
+                            <i class="fas fa-book-open"></i> <span>Мої дисципліни</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="teacher/submissions">
+                            <i class="fas fa-inbox"></i> <span>Черга відправлень</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="teacher/convert-marks">
+                            <i class="fas fa-exchange-alt"></i> <span>Конвертація оцінок</span>
+                        </NavLink>
+                    </div>
+                </div>
+            </AuthorizeView>
+
+            <!-- Admin Menu -->
+            <AuthorizeView Roles="Admin">
+                <div class="nav-section">
+                    <div class="nav-section-header">Адміністратор</div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/organization">
+                            <i class="fas fa-sitemap"></i> <span>Організація</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/curriculum">
+                            <i class="fas fa-project-diagram"></i> <span>Навчальний план</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/disciplines">
+                            <i class="fas fa-list-ul"></i> <span>Дисципліни</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/teachers">
+                            <i class="fas fa-chalkboard-teacher"></i> <span>Викладачі</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/students">
+                            <i class="fas fa-users"></i> <span>Студенти</span>
+                        </NavLink>
+                    </div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin/reports/ratings">
+                            <i class="fas fa-chart-line"></i> <span>Рейтинги та звіти</span>
+                        </NavLink>
+                    </div>
+                </div>
+            </AuthorizeView>
+        </nav>
     </div>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
-
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
-            </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="auth">
-                <span class="bi bi-lock-nav-menu" aria-hidden="true"></span> Auth Required
-            </NavLink>
-        </div>
-
-        <AuthorizeView>
-            <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Manage">
-                        <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> @context.User.Identity?.Name
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <form action="Account/Logout" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                        <button type="submit" class="nav-link">
-                            <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Logout
-                        </button>
-                    </form>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Register">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Register
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Login">
-                        <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Login
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-</div>
+<input type="checkbox" title="Меню навігації" class="navbar-toggler" />
 
 @code {
     private string? currentUrl;
@@ -89,4 +153,3 @@
         NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }
-

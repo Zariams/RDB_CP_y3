@@ -1,0 +1,72 @@
+@implements IDisposable
+@inject NavigationManager NavigationManager
+
+<AuthorizeView>
+    <Authorized>
+        <div class="user-menu">
+            <div class="user-menu-dropdown">
+                <button class="user-menu-button" @onclick="ToggleDropdown">
+                    <i class="fas fa-user user-icon"></i>
+                    <span class="user-name">@context.User.Identity?.Name</span>
+                    <i class="fas fa-chevron-down dropdown-arrow"></i>
+                </button>
+                @if (isOpen)
+                {
+                    <div class="user-menu-dropdown-content">
+                        <a href="/Account/Manage" class="user-menu-item" @onclick="CloseDropdown">
+                            <i class="fas fa-cog menu-icon"></i>
+                            <span>Профіль</span>
+                        </a>
+                        <form action="Account/Logout" method="post" class="user-menu-item-form">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                            <button type="submit" class="user-menu-item user-menu-item-button">
+                                <i class="fas fa-sign-out-alt menu-icon"></i>
+                                <span>Вийти</span>
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div class="auth-links">
+            <a href="/Account/Register" class="auth-link">Реєстрація</a>
+            <a href="/Account/Login" class="auth-link auth-link-primary">Вхід</a>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private bool isOpen = false;
+    private string? currentUrl;
+
+    protected override void OnInitialized()
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        CloseDropdown();
+    }
+
+    private void ToggleDropdown()
+    {
+        isOpen = !isOpen;
+    }
+
+    private void CloseDropdown()
+    {
+        isOpen = false;
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}
+

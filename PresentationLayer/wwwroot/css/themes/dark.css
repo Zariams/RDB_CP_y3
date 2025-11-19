@@ -1,0 +1,52 @@
+:root[data-theme="dark"],
+.theme-dark {
+    /* Colors */
+    --color-primary: #4a90e2;
+    --color-primary-dark: #2c5aa0;
+    --color-primary-light: #6ba3f0;
+    --color-secondary: #6c757d;
+    --color-success: #28a745;
+    --color-danger: #dc3545;
+    --color-warning: #ffc107;
+    --color-info: #17a2b8;
+
+    /* Backgrounds */
+    --bg-primary: #1a1a1a;
+    --bg-secondary: #2d2d2d;
+    --bg-tertiary: #3d3d3d;
+    --bg-sidebar: linear-gradient(180deg, rgb(5, 39, 103) 0%, #3a0647 70%);
+    --bg-topbar: #2d2d2d;
+    --bg-hover: rgba(255, 255, 255, 0.15);
+    --bg-active: rgba(255, 255, 255, 0.25);
+
+    /* Text */
+    --text-primary: #e9ecef;
+    --text-secondary: #adb5bd;
+    --text-muted: #868e96;
+    --text-inverse: #ffffff;
+    --text-nav: #d7d7d7;
+    --text-nav-hover: #ffffff;
+    --text-nav-active: #ffffff;
+
+    /* Borders */
+    --border-color: #404040;
+    --border-light: rgba(255, 255, 255, 0.15);
+
+    /* Shadows */
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
+
+    /* Spacing */
+    --spacing-xs: 0.25rem;
+    --spacing-sm: 0.5rem;
+    --spacing-md: 1rem;
+    --spacing-lg: 1.5rem;
+    --spacing-xl: 2rem;
+
+    /* Radius */
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+}
+

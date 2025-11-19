@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+
+<div class="minimal-layout">
+    <div class="minimal-header">
+        <a href="/" class="minimal-logo">
+            <i class="fas fa-graduation-cap app-logo"></i>
+            <span class="app-title">Система управління навчальним процесом</span>
+        </a>
+    </div>
+    <main class="minimal-content">
+        @Body
+    </main>
+    <footer class="minimal-footer">
+        <span>© @DateTime.Now.Year Система управління навчальним процесом</span>
+    </footer>
+</div>
+

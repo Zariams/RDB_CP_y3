@@ -1,23 +1,94 @@
 ﻿@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject ThemeService ThemeService
+@inject NavigationManager NavigationManager
 
 <div class="page">
-    <div class="sidebar">
+    <div class="sidebar @(isSidebarCollapsed ? "collapsed" : "")">
         <NavMenu />
     </div>
 
-    <main>
+    <main class="@(isSidebarCollapsed ? "sidebar-collapsed" : "")">
         <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <div class="top-row-content">
+                <div class="app-brand">
+                    <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(isSidebarCollapsed ? "Розгорнути меню" : "Згорнути меню")">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <i class="fas fa-graduation-cap app-logo"></i>
+                    <span class="app-title">Курсовий проєкт, 3 курс, група 633П, студент Заря М.С.</span>
+                </div>
+                <div class="top-row-actions">
+                    <ThemeToggle />
+                    <UserMenu />
+                </div>
+            </div>
         </div>
 
         <article class="content px-4">
             @Body
         </article>
+
+        <footer class="footer">
+            <div class="footer-content">
+                <span class="footer-version">Версія 1.0.0</span>
+                <div class="footer-links">
+                    <a href="/privacy" class="footer-link">Політика конфіденційності</a>
+                    <span class="footer-separator">|</span>
+                    <a href="/terms" class="footer-link">Умови використання</a>
+                    <span class="footer-separator">|</span>
+                    <a href="/contact" class="footer-link">Контакти</a>
+                </div>
+            </div>
+        </footer>
     </main>
 </div>
 
 <div id="blazor-error-ui">
-    An unhandled error has occurred.
-    <a href="" class="reload">Reload</a>
-    <a class="dismiss">🗙</a>
+    <div class="error-ui-content">
+        <span>Сталася необроблена помилка.</span>
+        <div class="error-ui-actions">
+            <a href="" class="reload">Перезавантажити</a>
+            <a class="dismiss"><i class="fas fa-times"></i></a>
+        </div>
+    </div>
 </div>
+
+@code {
+    private bool _themeInitialized = false;
+    private bool isSidebarCollapsed = false;
+
+    private void ToggleSidebar()
+    {
+        isSidebarCollapsed = !isSidebarCollapsed;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_themeInitialized)
+        {
+            _themeInitialized = true;
+            try
+            {
+                await ThemeService.InitializeAsync();
+            }
+            catch
+            {
+                // Ignore initialization errors
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await ThemeService.DisposeAsync();
+        }
+        catch
+        {
+            // Ignore disposal errors
+        }
+    }
+}

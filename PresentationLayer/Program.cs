@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Authentication;
 using ApplicationLayer.Services.Authorization;
 using ApplicationLayer.Services.Authorization.Requirements;
@@ -21,6 +22,7 @@ using ApplicationLayer.Services.Public.Impl;
 using Microsoft.AspNetCore.Localization;
 using System.Globalization;
 using ApplicationLayer;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 
 namespace PresentationLayer
 {
@@ -123,6 +125,9 @@ namespace PresentationLayer
             });
             builder.Services.AddMemoryCache();
             builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+            
+            // Theme service - Scoped to match IJSRuntime lifecycle
+            builder.Services.AddScoped<PresentationLayer.Services.ThemeService>();
           
             builder.Services.AddScoped<IAuthorizationHandler, OwnsDisciplineHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, TeacherManageTopicHandler>();
@@ -174,9 +179,30 @@ namespace PresentationLayer
             builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
             builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+                .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationIdentityDbContext>()
                 .AddSignInManager()
                 .AddDefaultTokenProviders();
+            
+            // Explicitly register role store for IdentityRole
+            builder.Services.AddScoped<IRoleStore<IdentityRole>, RoleStore<IdentityRole, ApplicationIdentityDbContext>>();
+            
+            // Register RoleManager with all required dependencies
+            builder.Services.AddScoped<RoleManager<IdentityRole>>(sp =>
+            {
+                var roleStore = sp.GetRequiredService<IRoleStore<IdentityRole>>();
+                var roleValidators = sp.GetServices<IRoleValidator<IdentityRole>>();
+                var keyNormalizer = sp.GetService<ILookupNormalizer>();
+                var errors = sp.GetService<IdentityErrorDescriber>();
+                var logger = sp.GetService<ILogger<RoleManager<IdentityRole>>>();
+                
+                return new RoleManager<IdentityRole>(
+                    roleStore,
+                    roleValidators,
+                    keyNormalizer ?? new UpperInvariantLookupNormalizer(),
+                    errors ?? new IdentityErrorDescriber(),
+                    logger ?? sp.GetRequiredService<ILoggerFactory>().CreateLogger<RoleManager<IdentityRole>>());
+            });
 
             builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
