@@ -40,6 +40,9 @@ namespace InfrastructureLayer.Services
 			services.AddOptions<StorageSettings>();
 			services.AddSingleton<IFileStorageService, LocalFileStorageService>();
 
+			// Export services
+			services.AddScoped<ICsvExportService, CsvExportService>();
+
 			// Domain event dispatcher
 			services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
 
