@@ -1,8 +1,22 @@
 ﻿@page "/Account/Lockout"
 
-<PageTitle>Locked out</PageTitle>
+<PageTitle>Обліковий запис заблоковано - Система управління навчальним процесом</PageTitle>
 
-<header>
-    <h1 class="text-danger">Locked out</h1>
-    <p class="text-danger">This account has been locked out, please try again later.</p>
-</header>
+<div class="account-card">
+    <div class="account-header">
+        <i class="fas fa-lock account-icon" style="color: var(--color-danger);"></i>
+        <h1 style="color: var(--color-danger);">Обліковий запис заблоковано</h1>
+        <h2>Ваш обліковий запис тимчасово заблоковано</h2>
+    </div>
+    
+    <div class="account-form">
+        <p style="text-align: center; color: var(--text-secondary); line-height: 1.6;">
+            Цей обліковий запис було заблоковано через багато невдалих спроб входу. 
+            Будь ласка, спробуйте пізніше або зв'яжіться з адміністратором.
+        </p>
+    </div>
+
+    <div class="account-links">
+        <a href="/">Повернутися на головну</a>
+    </div>
+</div>

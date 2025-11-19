@@ -1,0 +1,45 @@
+@page "/Account/Logout"
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Authentication
+@using InfrastructureLayer.Persistence.Identity
+
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Вихід - Система управління навчальним процесом</PageTitle>
+
+<div class="account-card">
+    <div class="account-header">
+        <i class="fas fa-sign-out-alt account-icon"></i>
+        <h1>Вихід з системи</h1>
+        <h2>Ви успішно вийшли з облікового запису</h2>
+    </div>
+    
+    <div class="account-form">
+        <p style="text-align: center; color: var(--text-secondary); line-height: 1.6;">
+            Дякуємо за використання системи. Ви успішно вийшли зі свого облікового запису.
+        </p>
+    </div>
+
+    <div class="account-links">
+        <a href="/">Повернутися на головну</a>
+        <a href="Account/Login">Увійти знову</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Sign out if not already signed out
+        if (HttpContext.User.Identity?.IsAuthenticated == true)
+        {
+            await SignInManager.SignOutAsync();
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+}
+

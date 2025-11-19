@@ -73,6 +73,10 @@
             {
                 await ThemeService.InitializeAsync();
             }
+            catch (JSDisconnectedException)
+            {
+                // Connection lost, ignore
+            }
             catch
             {
                 // Ignore initialization errors
@@ -85,6 +89,10 @@
         try
         {
             await ThemeService.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Connection already lost, ignore
         }
         catch
         {

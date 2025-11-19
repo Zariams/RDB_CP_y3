@@ -36,6 +36,11 @@ public class ThemeService : IAsyncDisposable
             CurrentTheme = storedTheme;
             await SetThemeAsync(storedTheme, skipStorage: true);
         }
+        catch (JSDisconnectedException)
+        {
+            // Connection lost, fallback to light theme
+            CurrentTheme = "light";
+        }
         catch (Exception)
         {
             // Fallback to light theme if JS module fails to load
@@ -58,6 +63,12 @@ public class ThemeService : IAsyncDisposable
                 _module = await _jsRuntime.InvokeAsync<IJSObjectReference>(
                     "import", "./js/theme.js");
             }
+            catch (JSDisconnectedException)
+            {
+                // Connection lost, still update CurrentTheme and fire event
+                ThemeChanged?.Invoke(this, theme);
+                return;
+            }
             catch (Exception)
             {
                 // If module fails to load, still update CurrentTheme and fire event
@@ -69,6 +80,10 @@ public class ThemeService : IAsyncDisposable
         try
         {
             await _module.InvokeVoidAsync("setTheme", theme, skipStorage);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Connection lost, still update CurrentTheme and fire event
         }
         catch (Exception)
         {
@@ -88,7 +103,18 @@ public class ThemeService : IAsyncDisposable
     {
         if (_module != null)
         {
+            try
+        {
             await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Connection already lost, nothing to dispose
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already disposed, ignore
+            }
         }
     }
 }

@@ -55,3 +55,236 @@ h1:focus {
 .darker-border-checkbox.form-check-input {
     border-color: #929292;
 }
+
+/* Account Pages Styling */
+.account-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+    padding: var(--spacing-xl) var(--spacing-md);
+}
+
+.account-card {
+    background: var(--bg-primary);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    width: 100%;
+    max-width: 450px;
+    padding: var(--spacing-xl);
+    border: 1px solid var(--border-color);
+}
+
+.account-card-wide {
+    max-width: 800px;
+}
+
+.account-header {
+    text-align: center;
+    margin-bottom: var(--spacing-xl);
+}
+
+.account-header h1 {
+    color: var(--color-primary);
+    font-size: 2rem;
+    font-weight: 600;
+    margin-bottom: var(--spacing-sm);
+}
+
+.account-header h2 {
+    color: var(--text-secondary);
+    font-size: 1.1rem;
+    font-weight: 400;
+    margin-bottom: var(--spacing-md);
+}
+
+.account-header .account-icon {
+    font-size: 3rem;
+    color: var(--color-primary);
+    margin-bottom: var(--spacing-md);
+}
+
+.account-form {
+    margin-top: var(--spacing-lg);
+}
+
+.account-form .form-floating {
+    margin-bottom: var(--spacing-md);
+}
+
+.account-form .form-control {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.account-form .form-control:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 0.1rem rgba(5, 39, 103, 0.1);
+}
+
+.account-form .form-label {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.account-form .btn-primary {
+    width: 100%;
+    padding: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    border-radius: var(--radius-md);
+    margin-top: var(--spacing-md);
+    transition: background-color 0.3s ease, transform 0.1s ease;
+}
+
+.account-form .btn-primary:hover {
+    background-color: var(--color-primary-dark);
+    transform: translateY(-1px);
+}
+
+.account-form .btn-primary:active {
+    transform: translateY(0);
+}
+
+.account-links {
+    margin-top: var(--spacing-lg);
+    text-align: center;
+}
+
+.account-links a {
+    color: var(--color-primary);
+    text-decoration: none;
+    font-size: 0.9rem;
+    display: block;
+    margin-bottom: var(--spacing-sm);
+    transition: color 0.3s ease;
+}
+
+.account-links a:hover {
+    color: var(--color-primary-dark);
+    text-decoration: underline;
+}
+
+.account-divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: var(--spacing-xl) 0;
+    color: var(--text-muted);
+}
+
+.account-divider::before,
+.account-divider::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.account-divider::before {
+    margin-right: var(--spacing-md);
+}
+
+.account-divider::after {
+    margin-left: var(--spacing-md);
+}
+
+.account-alert {
+    border-radius: var(--radius-md);
+    padding: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+    border: 1px solid;
+}
+
+.account-alert.alert-success {
+    background-color: #d4edda;
+    border-color: #c3e6cb;
+    color: #155724;
+}
+
+.account-alert.alert-danger {
+    background-color: #f8d7da;
+    border-color: #f5c6cb;
+    color: #721c24;
+}
+
+.account-checkbox {
+    display: flex;
+    align-items: center;
+    margin: var(--spacing-md) 0;
+}
+
+.account-checkbox .form-check-input {
+    margin-right: var(--spacing-sm);
+    cursor: pointer;
+}
+
+.account-checkbox label {
+    cursor: pointer;
+    color: var(--text-primary);
+    user-select: none;
+}
+
+.validation-summary {
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+    border-radius: var(--radius-md);
+    padding: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+    color: #721c24;
+}
+
+.validation-message {
+    color: var(--color-danger);
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+}
+
+.external-login-section {
+    margin-top: var(--spacing-xl);
+    padding-top: var(--spacing-xl);
+    border-top: 1px solid var(--border-color);
+}
+
+.external-login-section h3 {
+    color: var(--text-secondary);
+    font-size: 1rem;
+    font-weight: 500;
+    margin-bottom: var(--spacing-md);
+    text-align: center;
+}
+
+.external-login-message {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    padding: var(--spacing-md);
+    background-color: var(--bg-secondary);
+    border-radius: var(--radius-md);
+}
+
+.external-login-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+}
+
+.btn-outline-primary {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+    background-color: transparent;
+    transition: all 0.3s ease;
+}
+
+.btn-outline-primary:hover {
+    color: var(--text-inverse);
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.btn-outline-primary i {
+    margin-right: var(--spacing-sm);
+}

@@ -1,8 +1,23 @@
 ﻿@page "/Account/AccessDenied"
 
-<PageTitle>Access denied</PageTitle>
+<PageTitle>Доступ заборонено - Система управління навчальним процесом</PageTitle>
 
-<header>
-    <h1 class="text-danger">Access denied</h1>
-    <p class="text-danger">You do not have access to this resource.</p>
-</header>
+<div class="account-card">
+    <div class="account-header">
+        <i class="fas fa-ban account-icon" style="color: var(--color-danger);"></i>
+        <h1 style="color: var(--color-danger);">Доступ заборонено</h1>
+        <h2>У вас немає доступу до цього ресурсу</h2>
+    </div>
+    
+    <div class="account-form">
+        <p style="text-align: center; color: var(--text-secondary); line-height: 1.6;">
+            Ви не маєте необхідних прав для доступу до цього ресурсу. 
+            Якщо ви вважаєте, що це помилка, зв'яжіться з адміністратором системи.
+        </p>
+    </div>
+
+    <div class="account-links">
+        <a href="/">Повернутися на головну</a>
+        <a href="Account/Login">Увійти під іншим обліковим записом</a>
+    </div>
+</div>

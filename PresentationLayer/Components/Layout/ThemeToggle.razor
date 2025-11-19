@@ -42,7 +42,14 @@
         if (currentTheme != theme)
         {
             currentTheme = theme;
-            InvokeAsync(StateHasChanged);
+            try
+            {
+                _ = InvokeAsync(StateHasChanged);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Component was disposed, ignore
+            }
         }
     }
 

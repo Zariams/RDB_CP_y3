@@ -17,14 +17,10 @@
                             <i class="fas fa-cog menu-icon"></i>
                             <span>Профіль</span>
                         </a>
-                        <form action="Account/Logout" method="post" class="user-menu-item-form">
-                            <AntiforgeryToken />
-                            <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                            <button type="submit" class="user-menu-item user-menu-item-button">
-                                <i class="fas fa-sign-out-alt menu-icon"></i>
-                                <span>Вийти</span>
-                            </button>
-                        </form>
+                        <a href="Account/Logout" class="user-menu-item" @onclick="CloseDropdown">
+                            <i class="fas fa-sign-out-alt menu-icon"></i>
+                            <span>Вийти</span>
+                        </a>
                     </div>
                 }
             </div>

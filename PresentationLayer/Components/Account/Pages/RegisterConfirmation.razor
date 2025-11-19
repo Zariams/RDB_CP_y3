@@ -10,23 +10,40 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Register confirmation</PageTitle>
+<PageTitle>Підтвердження реєстрації - Система управління навчальним процесом</PageTitle>
 
-<h1>Register confirmation</h1>
+<div class="account-card">
+    <div class="account-header">
+        <i class="fas fa-envelope-open account-icon"></i>
+        <h1>Підтвердження реєстрації</h1>
+        <h2>Перевірте вашу електронну пошту</h2>
+    </div>
 
-<StatusMessage Message="@statusMessage" />
+    <StatusMessage Message="@statusMessage" />
 
-@if (emailConfirmationLink is not null)
-{
-    <p>
-        This app does not currently have a real email sender registered, see <a href="https://aka.ms/aspaccountconf">these docs</a> for how to configure a real email sender.
-        Normally this would be emailed: <a href="@emailConfirmationLink">Click here to confirm your account</a>
-    </p>
-}
-else
-{
-    <p>Please check your email to confirm your account.</p>
-}
+    <div class="account-form">
+        @if (emailConfirmationLink is not null)
+        {
+            <p style="text-align: center; color: var(--text-secondary); line-height: 1.6; margin-bottom: var(--spacing-md);">
+                Ця система не має налаштованого відправника email. 
+                <a href="https://aka.ms/aspaccountconf" target="_blank" rel="noopener noreferrer">Дізнатися більше</a> про налаштування відправника email.
+            </p>
+            <div style="text-align: center;">
+                <a href="@emailConfirmationLink" class="btn btn-primary">Підтвердити обліковий запис</a>
+            </div>
+        }
+        else
+        {
+            <p style="text-align: center; color: var(--text-secondary); line-height: 1.6;">
+                Будь ласка, перевірте вашу електронну пошту для підтвердження облікового запису.
+            </p>
+        }
+    </div>
+
+    <div class="account-links">
+        <a href="Account/Login">Повернутися до входу</a>
+    </div>
+</div>
 
 @code {
     private string? emailConfirmationLink;

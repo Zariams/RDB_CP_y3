@@ -230,14 +230,22 @@
         FilterSpecialities();
     }
 
-    private void HideSpecialityDropdown()
+    private async void HideSpecialityDropdown()
     {
         // Delay hiding to allow click events to fire
-        Task.Delay(200).ContinueWith(_ => InvokeAsync(() =>
+        await Task.Delay(200);
+        try
+        {
+            await InvokeAsync(() =>
         {
             showSpecialityDropdown = false;
             StateHasChanged();
-        }));
+            });
+        }
+        catch (JSDisconnectedException)
+        {
+            // Component was disposed, ignore
+        }
     }
 
     private async Task SelectSpeciality(short specialityId)

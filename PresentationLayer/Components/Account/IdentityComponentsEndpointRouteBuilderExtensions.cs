@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using InfrastructureLayer.Persistence.Identity;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
@@ -41,14 +42,11 @@ namespace Microsoft.AspNetCore.Routing
                 return TypedResults.Challenge(properties, [provider]);
             });
 
-            accountGroup.MapPost("/Logout", async (
-                ClaimsPrincipal user,
-                SignInManager<ApplicationUser> signInManager,
-                [FromForm] string returnUrl) =>
-            {
-                await signInManager.SignOutAsync();
-                return TypedResults.LocalRedirect($"~/{returnUrl}");
-            });
+            // Logout is now handled by the Logout.razor page via GET request
+            // This allows it to work properly with static server rendering
+            // Logout is now handled by the Logout.razor page via GET request
+            // This allows it to work properly with static server rendering
+            // POST endpoint removed to avoid antiforgery token issues
 
             var manageGroup = accountGroup.MapGroup("/Manage").RequireAuthorization();
 

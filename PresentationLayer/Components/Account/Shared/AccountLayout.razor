@@ -1,14 +1,22 @@
 ﻿@inherits LayoutComponentBase
-@layout PresentationLayer.Components.Layout.MainLayout
+@layout PresentationLayer.Components.Layout.MinimalLayout
 @inject NavigationManager NavigationManager
 
 @if (HttpContext is null)
 {
-    <p>Loading...</p>
+    <div class="account-container">
+        <div class="account-card">
+            <div class="account-header">
+                <p>Завантаження...</p>
+            </div>
+        </div>
+    </div>
 }
 else
 {
-    @Body
+    <div class="account-container">
+        @Body
+    </div>
 }
 
 @code {

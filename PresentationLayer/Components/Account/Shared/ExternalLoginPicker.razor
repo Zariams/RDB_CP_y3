@@ -1,31 +1,32 @@
-﻿@using Microsoft.AspNetCore.Authentication
+﻿@using InfrastructureLayer.Persistence.Identity
+@using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Identity
-@using InfrastructureLayer.Persistence.Identity
+
 
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 
 @if (externalLogins.Length == 0)
 {
-    <div>
+    <div class="external-login-message">
         <p>
-            There are no external authentication services configured. See this <a href="https://go.microsoft.com/fwlink/?LinkID=532715">article
-            about setting up this ASP.NET application to support logging in via external services</a>.
+            Зовнішні сервіси автентифікації не налаштовані. 
+            <a href="https://go.microsoft.com/fwlink/?LinkID=532715" target="_blank" rel="noopener noreferrer">Дізнатися більше</a> про налаштування зовнішніх сервісів входу.
         </p>
     </div>
 }
 else
 {
     <form class="form-horizontal" action="Account/PerformExternalLogin" method="post">
-        <div>
-            <AntiforgeryToken />
-            <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
-            <p>
-                @foreach (var provider in externalLogins)
-                {
-                    <button type="submit" class="btn btn-primary" name="provider" value="@provider.Name" title="Log in using your @provider.DisplayName account">@provider.DisplayName</button>
-                }
-            </p>
+        <AntiforgeryToken />
+        <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+        <div class="external-login-buttons">
+            @foreach (var provider in externalLogins)
+            {
+                <button type="submit" class="btn btn-outline-primary w-100 mb-2" name="provider" value="@provider.Name" title="Увійти через @provider.DisplayName">
+                    <i class="fab fa-@provider.Name.ToLower()"></i> @provider.DisplayName
+                </button>
+            }
         </div>
     </form>
 }

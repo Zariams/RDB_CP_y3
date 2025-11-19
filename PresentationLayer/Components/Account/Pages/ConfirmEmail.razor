@@ -8,10 +8,20 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Confirm email</PageTitle>
+<PageTitle>Підтвердження email - Система управління навчальним процесом</PageTitle>
 
-<h1>Confirm email</h1>
-<StatusMessage Message="@statusMessage" />
+<div class="account-card">
+    <div class="account-header">
+        <i class="fas fa-check-circle account-icon" style="color: var(--color-success);"></i>
+        <h1>Підтвердження email</h1>
+    </div>
+
+    <StatusMessage Message="@statusMessage" />
+
+    <div class="account-links">
+        <a href="Account/Login">Увійти до системи</a>
+    </div>
+</div>
 
 @code {
     private string? statusMessage;
