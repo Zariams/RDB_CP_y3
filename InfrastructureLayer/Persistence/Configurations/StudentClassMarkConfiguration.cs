@@ -13,10 +13,10 @@ public class StudentClassMarkConfiguration : IEntityTypeConfiguration<StudentCla
         builder.HasKey(scm => new { scm.StudentId, scm.ClassId, scm.TryNumber });
 
         builder.Property(scm => scm.MarkHundred)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(scm => scm.TryNumber)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(scm => scm.EvaluationDate)
             .HasColumnType("date");

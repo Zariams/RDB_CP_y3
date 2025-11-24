@@ -1,0 +1,148 @@
+.my-marks-page {
+    padding: 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.page-header {
+    margin-bottom: 2rem;
+}
+
+.page-header h1 {
+    font-size: 2rem;
+    color: var(--primary-color, #007bff);
+    margin: 0;
+}
+
+.tabs-container {
+    margin-bottom: 2rem;
+}
+
+.tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.tab {
+    padding: 1rem 2rem;
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    transition: all 0.2s;
+}
+
+.tab:hover {
+    color: var(--color-primary);
+    background: var(--bg-hover);
+}
+
+.tab.active {
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+    background: var(--bg-hover);
+}
+
+.marks-table-container {
+    background: var(--bg-primary);
+    border-radius: 8px;
+    box-shadow: var(--shadow-md);
+    border: 1px solid var(--border-color);
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.card-body {
+    padding: 1.5rem;
+}
+
+.marks-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.marks-table th {
+    background: var(--bg-secondary);
+    padding: 1rem;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.marks-table td {
+    padding: 1rem;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.marks-table tr:hover {
+    background: var(--bg-hover);
+}
+
+.mark-link {
+    color: var(--primary-color, #007bff);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.mark-link:hover {
+    text-decoration: underline;
+}
+
+.mark-value,
+.mark-national {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 4px;
+    font-weight: 600;
+}
+
+.mark-value.mark-excellent,
+.mark-national.mark-excellent {
+    background: #d1e7dd;
+    color: #0f5132;
+}
+
+.mark-value.mark-good,
+.mark-national.mark-good {
+    background: #cfe2ff;
+    color: #084298;
+}
+
+.mark-value.mark-satisfactory,
+.mark-national.mark-satisfactory {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.mark-value.mark-unsatisfactory,
+.mark-national.mark-unsatisfactory {
+    background: #f8d7da;
+    color: #842029;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+}
+
+.empty-state p {
+    font-size: 1.1rem;
+    color: var(--text-secondary);
+}
+
+.loading-container,
+.error-container {
+    text-align: center;
+    padding: 3rem;
+}
+
+.error-message {
+    color: #dc3545;
+    font-weight: 600;
+}
+

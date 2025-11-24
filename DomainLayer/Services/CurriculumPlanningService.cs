@@ -57,12 +57,56 @@ public class CurriculumPlanningService : ICurriculumPlanningService
 
     public async Task<IReadOnlyList<CurriculumPlanNode>> GetCurrentSemesterCurriculumAsync(int specialityId, int enrollYear, CancellationToken cancellationToken = default)
     {
+        // Match MySQL logic: find current semester ID(s) and filter disciplines by ParentId
+        // MySQL: cp.ParentId = GetCurrentSemesterCPId(s.SpecialityId, s.EnrollYear)
         var nodesForYear = await _curriculumPlanRepository.ListAsync(
             cp => cp.EnrollYear == enrollYear,
             cancellationToken);
 
-        var seasonFilter = BuildSemesterSeasonFilter(DateTime.UtcNow);
-        return BuildHierarchy(nodesForYear, specialityId, seasonFilter);
+        var seasonFilter = BuildSemesterSeasonFilter(DateTime.UtcNow, enrollYear);
+        
+        // Find semester nodes that match the current semester criteria
+        var currentSemesterIds = nodesForYear
+            .Where(cp => cp.Type == CurriculumPlanType.Semester && seasonFilter(cp))
+            .Select(cp => cp.Id)
+            .ToList();
+
+        if (currentSemesterIds.Count == 0)
+        {
+            return Array.Empty<CurriculumPlanNode>();
+        }
+
+        // Filter disciplines where ParentId is in the current semester IDs
+        // This matches MySQL: cp.ParentId = GetCurrentSemesterCPId(...)
+        var disciplineIds = nodesForYear
+            .Where(cp => 
+                cp.Type == CurriculumPlanType.Discipline && 
+                cp.ParentId.HasValue && 
+                currentSemesterIds.Contains(cp.ParentId.Value) &&
+                cp.SpecialityId == specialityId)
+            .Select(cp => cp.Id)
+            .ToHashSet();
+
+        // Build set of all nodes to include: disciplines + their parents (semesters + intake years)
+        var nodesToInclude = new HashSet<int>(disciplineIds);
+        nodesToInclude.UnionWith(currentSemesterIds);
+
+        // Add parent intake year nodes for the current semesters
+        var semesterNodes = nodesForYear.Where(cp => currentSemesterIds.Contains(cp.Id)).ToList();
+        foreach (var semester in semesterNodes)
+        {
+            if (semester.ParentId.HasValue)
+            {
+                nodesToInclude.Add(semester.ParentId.Value);
+            }
+        }
+
+        // Filter to only include the necessary nodes
+        var filteredNodes = nodesForYear
+            .Where(cp => nodesToInclude.Contains(cp.Id))
+            .ToList();
+
+        return BuildHierarchy(filteredNodes, specialityId, null);
     }
 
     public async Task<CurriculumPlan> CreateNodeAsync(CurriculumPlanCreateRequest request, CancellationToken cancellationToken = default)
@@ -384,16 +428,56 @@ public class CurriculumPlanningService : ICurriculumPlanningService
         }
     }
 
-    private static Func<CurriculumPlan, bool> BuildSemesterSeasonFilter(DateTime referenceDate)
+    private static Func<CurriculumPlan, bool> BuildSemesterSeasonFilter(DateTime referenceDate, int enrollYear)
     {
         var month = referenceDate.Month;
+        var year = referenceDate.Year;
         var isAutumn = month >= 9 || month <= 1;
+        
+        // Calculate course number: (current year - enroll year + 1)
+        // This matches MySQL: (YEAR(CURDATE()) - p_enroll_year + 1)
+        var courseNumber = year - enrollYear + 1;
+        var courseNumberStr = courseNumber.ToString();
 
         return semester =>
         {
             var name = semester.Name ?? string.Empty;
             var normalized = name.ToLowerInvariant();
 
+            // Check course year: semester name should start with course number
+            // This matches MySQL: cpp.Name LIKE CONCAT((YEAR(CURDATE()) - p_enroll_year + 1), '%')
+            // The LIKE pattern means the name should START with the course number
+            // Actual format in DB: "5 - Осінній семестр" (with spaces around dash)
+            // The name starts with the course number, optionally followed by spaces, dash, spaces
+            // Examples: "5 - Осінній семестр", "1 - Весняний семестр", "1-й курс, Осінній"
+            
+            // First check if name starts with course number (handles "5 - Осінній", "5- Осінній", "5 Осінній", etc.)
+            if (!name.StartsWith(courseNumberStr, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            
+            // Additional check: after the course number, there should be optional spaces/dash/space
+            // This ensures we match "5 - Осінній" but not "15 - Осінній" when courseNumber is 5
+            var afterNumber = name.Substring(courseNumberStr.Length);
+            var normalizedAfter = afterNumber.ToLowerInvariant().TrimStart();
+            
+            // After the number, it should be: optional spaces, optional dash, optional spaces, then text
+            // Valid patterns: " - Осінній", "- Осінній", " -Осінній", "-Осінній", " Осінній", "Осінній"
+            // Also check that we're not matching part of a longer number (e.g., "5" in "15 - Осінній")
+            if (name.Length > courseNumberStr.Length)
+            {
+                var nextChar = name[courseNumberStr.Length];
+                // If next char is a digit, we matched part of a longer number, so reject
+                if (char.IsDigit(nextChar))
+                {
+                    return false;
+                }
+            }
+
+            // Check season: match MySQL logic
+            // MySQL: ((MONTH(CURDATE()) IN (9,10,11,12,1)) AND cpp.Name LIKE '%Осінній%')
+            //        OR ((MONTH(CURDATE()) BETWEEN 2 AND 8) AND cpp.Name LIKE '%Весняний%')
             if (isAutumn)
             {
                 return normalized.Contains("осін") || normalized.Contains("осен") || normalized.Contains("autumn") || normalized.Contains("fall");

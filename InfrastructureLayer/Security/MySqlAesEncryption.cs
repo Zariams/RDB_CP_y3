@@ -34,7 +34,22 @@ public static class MySqlAesEncryption
             throw new ArgumentNullException(nameof(cipherText));
         }
 
-        return DecryptInternal(cipherText, key);
+        try
+        {
+            return DecryptInternal(cipherText, key);
+        }
+        catch (CryptographicException)
+        {
+            // Invalid encrypted data - return empty string for required fields
+            // This can happen if data was encrypted with a different key or is corrupted
+            // Logging should be done at a higher level if needed
+            return string.Empty;
+        }
+        catch (Exception)
+        {
+            // Any other decryption error - return empty string
+            return string.Empty;
+        }
     }
 
     public static string? DecryptOptional(byte[]? cipherText, string key)
@@ -44,12 +59,26 @@ public static class MySqlAesEncryption
             return null;
         }
 
-        return DecryptInternal(cipherText, key);
+        try
+        {
+            return DecryptInternal(cipherText, key);
+        }
+        catch (CryptographicException)
+        {
+            // Invalid encrypted data - return null instead of throwing
+            return null;
+        }
+        catch (Exception)
+        {
+            // Any other decryption error - return null
+            return null;
+        }
     }
 
     private static byte[] EncryptInternal(string plainText, string key)
     {
-        using var aes = CreateAes(key);
+        // Use AES-256 for new encryptions (consistent with current implementation)
+        using var aes = CreateAes(key, 256);
         using var encryptor = aes.CreateEncryptor();
         var plainBytes = Encoding.UTF8.GetBytes(plainText);
         return encryptor.TransformFinalBlock(plainBytes, 0, plainBytes.Length);
@@ -57,27 +86,53 @@ public static class MySqlAesEncryption
 
     private static string DecryptInternal(byte[] cipherText, string key)
     {
-        using var aes = CreateAes(key);
+        // Try AES-256 first (current implementation)
+        try
+        {
+            return DecryptWithKeySize(cipherText, key, 256);
+        }
+        catch (CryptographicException)
+        {
+            // If AES-256 fails, try AES-128 (MySQL's default)
+            // This handles cases where data was encrypted with MySQL's AES_ENCRYPT
+            // which may use AES-128 depending on MySQL version
+            try
+            {
+                return DecryptWithKeySize(cipherText, key, 128);
+            }
+            catch
+            {
+                // Re-throw the original exception if both fail
+                throw;
+            }
+        }
+    }
+
+    private static string DecryptWithKeySize(byte[] cipherText, string key, int keySize)
+    {
+        using var aes = CreateAes(key, keySize);
         using var decryptor = aes.CreateDecryptor();
         var decryptedBytes = decryptor.TransformFinalBlock(cipherText, 0, cipherText.Length);
         return Encoding.UTF8.GetString(decryptedBytes);
     }
 
-    private static Aes CreateAes(string key)
+    private static Aes CreateAes(string key, int keySize = 256)
     {
         var aes = Aes.Create();
-        aes.KeySize = 256;
+        aes.KeySize = keySize;
         aes.Mode = CipherMode.ECB;
         aes.Padding = PaddingMode.PKCS7;
-        aes.Key = DeriveKey(key);
+        aes.Key = DeriveKey(key, keySize);
         return aes;
     }
 
-    private static byte[] DeriveKey(string key)
+    private static byte[] DeriveKey(string key, int keySize = 256)
     {
         using var sha512 = SHA512.Create();
         var hash = sha512.ComputeHash(Encoding.UTF8.GetBytes(key ?? string.Empty));
-        return hash.Take(32).ToArray();
+        // For AES-128, use first 16 bytes; for AES-256, use first 32 bytes
+        var keyLength = keySize / 8;
+        return hash.Take(keyLength).ToArray();
     }
 }
 

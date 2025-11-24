@@ -1,0 +1,389 @@
+@page "/student/marks"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Student
+@using ApplicationLayer.DTOs.Student
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>Мої оцінки - Система управління навчальним процесом</PageTitle>
+
+<div class="my-marks-page">
+    <div class="page-header">
+        <h1>Мої оцінки</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <!-- Tabs -->
+        <div class="tabs-container">
+            <div class="tabs">
+                <button class="tab @(activeTab == "class" ? "active" : "")" @onclick='() => SetActiveTab("class")'>
+                    Оцінки за заняття
+                </button>
+                <button class="tab @(activeTab == "discipline" ? "active" : "")" @onclick='() => SetActiveTab("discipline")'>
+                    Оцінки за дисципліни
+                </button>
+            </div>
+        </div>
+
+        <!-- Filter Panel -->
+        <div class="filter-panel card">
+            <div class="card-body">
+                <div class="filter-row">
+                    @if (activeTab == "class")
+                    {
+                        <div class="filter-group">
+                            <label>Дисципліна:</label>
+                            <select value="@classFilter.DisciplineId" @onchange="OnDisciplineFilterChanged" class="form-control">
+                                <option value="">Всі</option>
+                                @foreach (var discipline in availableDisciplines)
+                                {
+                                    <option value="@discipline.DisciplineId">@discipline.DisciplineName</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="filter-group">
+                        <label>Семестр:</label>
+                        <select value="@semesterFilter" @onchange="OnSemesterFilterChanged" class="form-control">
+                            <option value="">Всі</option>
+                            @foreach (var semester in availableSemesters)
+                            {
+                                <option value="@semester">@semester</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>Пошук:</label>
+                        <input type="text" class="form-control" placeholder="@(activeTab == "class" ? "Назва заняття або дисципліни..." : "Назва дисципліни...")" 
+                               value="@searchQuery" @oninput="OnSearchChanged" />
+                    </div>
+                    <div class="filter-group">
+                        <label>Сортування:</label>
+                        <select value="@sortBy" @onchange="OnSortByChanged" class="form-control">
+                            <option value="date-desc">Дата (новіші спочатку)</option>
+                            <option value="date-asc">Дата (старіші спочатку)</option>
+                            <option value="mark-desc">Оцінка (вищі спочатку)</option>
+                            <option value="mark-asc">Оцінка (нижчі спочатку)</option>
+                            <option value="name-asc">Назва (А-Я)</option>
+                            <option value="name-desc">Назва (Я-А)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Class Marks Table -->
+        @if (activeTab == "class")
+        {
+            <div class="marks-table-container card">
+                <div class="card-body">
+                    @if (filteredClassMarks.Any())
+                    {
+                        <table class="marks-table">
+                            <thead>
+                                <tr>
+                                    <th>Дисципліна</th>
+                                    <th>Заняття</th>
+                                    <th>Оцінка (100-бальна)</th>
+                                    <th>Дата оцінки</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var mark in filteredClassMarks)
+                                {
+                                    <tr>
+                                        <td>
+                                            @if (mark.DisciplineId.HasValue)
+                                            {
+                                                <a href="/student/discipline/@mark.DisciplineId" class="mark-link">@mark.DisciplineName</a>
+                                            }
+                                            else
+                                            {
+                                                <span>@mark.DisciplineName</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <a href="/student/disciplines" class="mark-link">@mark.ClassName</a>
+                                        </td>
+                                        <td>
+                                            <span class="mark-value @GetMarkClass(mark.MarkHundred)">@mark.MarkHundred/@mark.MaxMark</span>
+                                        </td>
+                                        <td>@mark.EvaluationDate.ToString("dd.MM.yyyy")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>Немає оцінок за заняття</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Discipline Marks Table -->
+        @if (activeTab == "discipline")
+        {
+            <div class="marks-table-container card">
+                <div class="card-body">
+                    @if (filteredDisciplineMarks.Any())
+                    {
+                        <table class="marks-table">
+                            <thead>
+                                <tr>
+                                    <th>Дисципліна</th>
+                                    <th>Оцінка (100-бальна)</th>
+                                    <th>Оцінка (національна)</th>
+                                    <th>Дата оцінки</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var mark in filteredDisciplineMarks)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a href="/student/discipline/@mark.DisciplineId" class="mark-link">@mark.DisciplineName</a>
+                                        </td>
+                                        <td>
+                                            <span class="mark-value @GetMarkClass(mark.MarkHundred)">@mark.MarkHundred/100</span>
+                                        </td>
+                                        <td>
+                                            <span class="mark-national @GetMarkClass(mark.MarkHundred)">@mark.MarkNational</span>
+                                        </td>
+                                        <td>@mark.EvaluationDate.ToString("dd.MM.yyyy")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>Немає оцінок за дисципліни</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Inject] private IStudentMarksAppService MarksService { get; set; } = null!;
+    [Inject] private IStudentDisciplineBrowseAppService DisciplineService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private IReadOnlyList<ClassMarkDto> classMarks = Array.Empty<ClassMarkDto>();
+    private IReadOnlyList<DisciplineMarkDto> disciplineMarks = Array.Empty<DisciplineMarkDto>();
+    private IReadOnlyList<ClassMarkDto> filteredClassMarks = Array.Empty<ClassMarkDto>();
+    private IReadOnlyList<DisciplineMarkDto> filteredDisciplineMarks = Array.Empty<DisciplineMarkDto>();
+    private IReadOnlyList<StudentDisciplineListItemDto> availableDisciplines = Array.Empty<StudentDisciplineListItemDto>();
+    private List<string> availableSemesters = new();
+    private string activeTab = "class";
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string searchQuery = string.Empty;
+    private string semesterFilter = string.Empty;
+    private string sortBy = "date-desc";
+    private ClassMarkFilter classFilter = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMarks();
+    }
+
+    private async Task LoadMarks()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            // Load marks and disciplines sequentially to avoid DbContext concurrency issues
+            classMarks = await MarksService.GetMyClassMarksAsync(studentId, CancellationToken.None);
+            disciplineMarks = await MarksService.GetMyDisciplineMarksAsync(studentId, CancellationToken.None);
+            availableDisciplines = await DisciplineService.GetMyDisciplinesAsync(studentId, false, CancellationToken.None);
+
+            // Extract unique semesters from disciplines
+            availableSemesters = availableDisciplines
+                .Select(d => d.SemesterName)
+                .Where(s => !string.IsNullOrEmpty(s))
+                .Distinct()
+                .OrderBy(s => s)
+                .ToList();
+
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження оцінок: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+        ApplyFilters();
+    }
+
+    private void OnDisciplineFilterChanged(ChangeEventArgs e)
+    {
+        classFilter.DisciplineId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void OnSemesterFilterChanged(ChangeEventArgs e)
+    {
+        semesterFilter = e.Value?.ToString() ?? string.Empty;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void OnSortByChanged(ChangeEventArgs e)
+    {
+        sortBy = e.Value?.ToString() ?? "date-desc";
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void OnSearchChanged(ChangeEventArgs e)
+    {
+        searchQuery = e.Value?.ToString() ?? string.Empty;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void ApplyFilters()
+    {
+        if (activeTab == "class")
+        {
+            var filtered = classMarks.AsEnumerable();
+
+            // Filter by discipline
+            if (classFilter.DisciplineId.HasValue)
+            {
+                filtered = filtered.Where(m => m.DisciplineId == classFilter.DisciplineId.Value);
+            }
+
+            // Filter by semester (need to match discipline)
+            if (!string.IsNullOrEmpty(semesterFilter))
+            {
+                var disciplineIdsInSemester = availableDisciplines
+                    .Where(d => d.SemesterName == semesterFilter)
+                    .Select(d => d.DisciplineId)
+                    .ToHashSet();
+                filtered = filtered.Where(m => m.DisciplineId.HasValue && disciplineIdsInSemester.Contains(m.DisciplineId.Value));
+            }
+
+            // Search
+            if (!string.IsNullOrWhiteSpace(searchQuery))
+            {
+                var query = searchQuery.Trim().ToLowerInvariant();
+                filtered = filtered.Where(m =>
+                    m.ClassName.ToLowerInvariant().Contains(query) ||
+                    m.DisciplineName.ToLowerInvariant().Contains(query));
+            }
+
+            // Sort
+            filteredClassMarks = SortMarks(filtered, sortBy).ToList();
+        }
+        else
+        {
+            var filtered = disciplineMarks.AsEnumerable();
+
+            // Filter by semester
+            if (!string.IsNullOrEmpty(semesterFilter))
+            {
+                var disciplineIdsInSemester = availableDisciplines
+                    .Where(d => d.SemesterName == semesterFilter)
+                    .Select(d => d.DisciplineId)
+                    .ToHashSet();
+                filtered = filtered.Where(m => disciplineIdsInSemester.Contains(m.DisciplineId));
+            }
+
+            // Search
+            if (!string.IsNullOrWhiteSpace(searchQuery))
+            {
+                var query = searchQuery.Trim().ToLowerInvariant();
+                filtered = filtered.Where(m => m.DisciplineName.ToLowerInvariant().Contains(query));
+            }
+
+            // Sort
+            filteredDisciplineMarks = SortDisciplineMarks(filtered, sortBy).ToList();
+        }
+    }
+
+    private IEnumerable<ClassMarkDto> SortMarks(IEnumerable<ClassMarkDto> marks, string sortBy)
+    {
+        return sortBy switch
+        {
+            "date-asc" => marks.OrderBy(m => m.EvaluationDate),
+            "date-desc" => marks.OrderByDescending(m => m.EvaluationDate),
+            "mark-asc" => marks.OrderBy(m => m.MarkHundred),
+            "mark-desc" => marks.OrderByDescending(m => m.MarkHundred),
+            "name-asc" => marks.OrderBy(m => m.DisciplineName).ThenBy(m => m.ClassName),
+            "name-desc" => marks.OrderByDescending(m => m.DisciplineName).ThenByDescending(m => m.ClassName),
+            _ => marks.OrderByDescending(m => m.EvaluationDate)
+        };
+    }
+
+    private IEnumerable<DisciplineMarkDto> SortDisciplineMarks(IEnumerable<DisciplineMarkDto> marks, string sortBy)
+    {
+        return sortBy switch
+        {
+            "date-asc" => marks.OrderBy(m => m.EvaluationDate),
+            "date-desc" => marks.OrderByDescending(m => m.EvaluationDate),
+            "mark-asc" => marks.OrderBy(m => m.MarkHundred),
+            "mark-desc" => marks.OrderByDescending(m => m.MarkHundred),
+            "name-asc" => marks.OrderBy(m => m.DisciplineName),
+            "name-desc" => marks.OrderByDescending(m => m.DisciplineName),
+            _ => marks.OrderByDescending(m => m.EvaluationDate)
+        };
+    }
+
+    private sealed class ClassMarkFilter
+    {
+        public int? DisciplineId { get; set; }
+    }
+
+    private string GetMarkClass(byte markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "mark-excellent",
+            >= 75 => "mark-good",
+            >= 60 => "mark-satisfactory",
+            _ => "mark-unsatisfactory"
+        };
+    }
+}
+

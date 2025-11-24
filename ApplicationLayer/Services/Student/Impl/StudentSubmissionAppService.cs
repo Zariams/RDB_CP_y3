@@ -8,6 +8,7 @@ using DomainLayer.Interfaces.Services;
 using DomainLayer.ValueObjects;
 using InfrastructureLayer.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Http;
 
 namespace ApplicationLayer.Services.Student.Impl;
@@ -60,6 +61,7 @@ public sealed class StudentSubmissionAppService : IStudentSubmissionAppService
 		{
 			SubmissionId = s.SubmissionId,
 			ClassId = s.ClassId,
+			DisciplineId = s.DisciplineId,
 			ClassName = s.ClassName,
 			DisciplineName = s.DisciplineName,
 			IsGraded = s.IsGraded,
@@ -109,6 +111,68 @@ public sealed class StudentSubmissionAppService : IStudentSubmissionAppService
 			studentId,
 			classId,
 			null,
+			attachments);
+
+		var submission = await _submissionService.CreateSubmissionAsync(request, cancellationToken);
+		await _unitOfWork.SaveChangesAsync(cancellationToken);
+		return submission.Id;
+	}
+
+	public async Task<StudentSubmissionDetailDto?> GetSubmissionByClassAsync(int studentId, int classId, CancellationToken cancellationToken = default)
+	{
+		var user = _httpContextAccessor.HttpContext?.User;
+		await _authorization.AuthorizeAsync(user!, new { studentId }, "StudentCanViewOwnSubmissions");
+
+		var submissions = await _submissionService.GetSubmissionsByClassForStudentAsync(classId, studentId, cancellationToken);
+		var submission = submissions.OrderByDescending(s => s.SubmittedAtUtc).FirstOrDefault();
+
+		if (submission == null)
+		{
+			return null;
+		}
+
+		return new StudentSubmissionDetailDto
+		{
+			SubmissionId = submission.SubmissionId,
+			ClassId = submission.ClassId,
+			TextAnswer = submission.TextAnswer,
+			SubmittedAtUtc = submission.SubmittedAtUtc,
+			Attachments = submission.Attachments.Select(a => new StudentSubmissionAttachmentDetailDto
+			{
+				AttachmentId = a.AttachmentId,
+				FileName = a.FileName,
+				ContentType = a.ContentType
+			}).ToList()
+		};
+	}
+
+	public async Task<int> CreateSubmissionAsync(int studentId, int classId, string? textAnswer, IReadOnlyList<IBrowserFile> files, CancellationToken cancellationToken = default)
+	{
+		var user = _httpContextAccessor.HttpContext?.User;
+		await _authorization.AuthorizeAsync(user!, new { studentId }, "StudentOwnsData");
+		await _authorization.AuthorizeAsync(user!, classId, "StudentCanSubmitToClass");
+
+		var attachments = new List<StudentSubmissionAttachmentRequest>();
+
+		// Process files if any
+		if (files != null && files.Count > 0)
+		{
+			foreach (var file in files)
+			{
+				using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB per file
+				var saved = await _fileStorage.SaveAsync(stream, file.Name, file.ContentType, cancellationToken);
+				attachments.Add(new StudentSubmissionAttachmentRequest(
+					file.Name,
+					saved.StoredPath,
+					saved.ContentType,
+					saved.SizeBytes));
+			}
+		}
+
+		var request = new StudentSubmissionCreateRequest(
+			studentId,
+			classId,
+			string.IsNullOrWhiteSpace(textAnswer) ? null : textAnswer.Trim(),
 			attachments);
 
 		var submission = await _submissionService.CreateSubmissionAsync(request, cancellationToken);

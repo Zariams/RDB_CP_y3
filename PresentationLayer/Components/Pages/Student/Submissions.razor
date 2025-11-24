@@ -1,0 +1,353 @@
+@page "/student/submissions"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.WebUtilities
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>Мої подання - Система управління навчальним процесом</PageTitle>
+
+<div class="submissions-page">
+    <div class="page-header">
+        <h1>Мої подання</h1>
+        <div class="header-actions">
+            <span class="submission-count">Всього подань: @(submissionsResult?.Total ?? 0)</span>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <!-- Filter Panel -->
+        <div class="filter-panel card">
+            <div class="card-body">
+                <div class="filter-row">
+                    <div class="filter-group">
+                        <label>Дисципліна:</label>
+                        <select @bind="filter.DisciplineId" class="form-control">
+                            <option value="">Всі</option>
+                            @foreach (var discipline in availableDisciplines)
+                            {
+                                <option value="@discipline.DisciplineId">@discipline.DisciplineName</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>Статус:</label>
+                        <select @bind="filter.Status" class="form-control">
+                            <option value="">Всі</option>
+                            <option value="graded">Оцінено</option>
+                            <option value="not-graded">Не оцінено</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>На сторінці:</label>
+                        <select @bind="filter.PageSize" class="form-control">
+                            <option value="10">10</option>
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button class="btn btn-primary" @onclick="ApplyFilters">Застосувати</button>
+                        <button class="btn btn-secondary" @onclick="ResetFilters">Скинути</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Submissions Table -->
+        <div class="submissions-container card">
+            <div class="card-body">
+                @if (submissionsResult?.Items.Any() == true)
+                {
+                    <div class="submissions-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Дисципліна</th>
+                                    <th>Заняття</th>
+                                    <th>Дата подання</th>
+                                    <th>Статус</th>
+                                    <th>Оцінка</th>
+                                    <th>Дії</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var submission in submissionsResult.Items)
+                                {
+                                    <tr>
+                                        <td>@submission.DisciplineName</td>
+                                        <td>
+                                            <a href="/student/disciplines" class="class-link">@submission.ClassName</a>
+                                        </td>
+                                        <td>@submission.SubmittedAtUtc.ToString("dd.MM.yyyy HH:mm")</td>
+                                        <td>
+                                            @if (submission.IsGraded)
+                                            {
+                                                <span class="status-badge status-graded">Оцінено</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-badge status-pending">Очікує оцінки</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (submission.IsGraded && submission.Grade.HasValue)
+                                            {
+                                                <span class="mark-display @GetMarkClass(submission.Grade.Value)">
+                                                    @submission.Grade/100
+                                                    @if (!string.IsNullOrEmpty(submission.GradeNational))
+                                                    {
+                                                        <span>(@submission.GradeNational)</span>
+                                                    }
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span>-</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <a href="/student/discipline/@submission.DisciplineId/class/@submission.ClassId" class="btn btn-sm btn-primary">Переглянути</a>
+                                                <button class="btn btn-sm btn-danger" @onclick="() => ShowDeleteConfirm(submission.SubmissionId)">Видалити</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    @if (submissionsResult.Total > filter.PageSize)
+                    {
+                        <div class="pagination">
+                            <button class="btn btn-secondary" @onclick="PreviousPage" disabled="@(filter.Page <= 1)">
+                                Попередня
+                            </button>
+                            <span class="page-info">
+                                Сторінка @filter.Page з @GetTotalPages()
+                            </span>
+                            <button class="btn btn-secondary" @onclick="NextPage" disabled="@(filter.Page >= GetTotalPages())">
+                                Наступна
+                            </button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>Немає подань</p>
+                        @if (HasActiveFilters())
+                        {
+                            <p class="empty-hint">Спробуйте змінити фільтри</p>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (showDeleteConfirm)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <h3>Підтвердження видалення</h3>
+            <p>Ви впевнені, що хочете видалити це подання?</p>
+            <div class="modal-actions">
+                <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                <button class="btn btn-secondary" @onclick="CancelDelete">Скасувати</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Inject] private IStudentSubmissionAppService SubmissionService { get; set; } = null!;
+    [Inject] private IStudentDisciplineBrowseAppService DisciplineService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+
+    private PagedResult<StudentSubmissionListItemDto>? submissionsResult;
+    private IReadOnlyList<StudentDisciplineListItemDto> availableDisciplines = Array.Empty<StudentDisciplineListItemDto>();
+    private SubmissionFilter filter = new() { Page = 1, PageSize = 20 };
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showDeleteConfirm = false;
+    private int? submissionToDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplines();
+        await LoadSubmissions();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("classId", out var classId))
+            {
+                // Filter by class if provided in query
+                // Note: This would require additional service method or filtering logic
+            }
+        }
+    }
+
+    private async Task LoadDisciplines()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                return;
+            }
+
+            availableDisciplines = await DisciplineService.GetMyDisciplinesAsync(studentId, false, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // Log error but don't block page load
+            Console.WriteLine($"Error loading disciplines: {ex.Message}");
+        }
+    }
+
+    private async Task LoadSubmissions()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            submissionsResult = await SubmissionService.GetMySubmissionsAsync(studentId, filter, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження подань: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        filter.Page = 1;
+        await LoadSubmissions();
+    }
+
+    private async Task ResetFilters()
+    {
+        filter = new SubmissionFilter { Page = 1, PageSize = 20 };
+        await LoadSubmissions();
+    }
+
+    private async Task PreviousPage()
+    {
+        if (filter.Page > 1)
+        {
+            filter.Page--;
+            await LoadSubmissions();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (submissionsResult != null && filter.Page < GetTotalPages())
+        {
+            filter.Page++;
+            await LoadSubmissions();
+        }
+    }
+
+    private int GetTotalPages()
+    {
+        if (submissionsResult == null || filter.PageSize == 0)
+            return 1;
+        return (int)Math.Ceiling((double)submissionsResult.Total / filter.PageSize);
+    }
+
+    private bool HasActiveFilters()
+    {
+        return filter.DisciplineId.HasValue || !string.IsNullOrEmpty(filter.Status);
+    }
+
+    private void ShowDeleteConfirm(int submissionId)
+    {
+        submissionToDelete = submissionId;
+        showDeleteConfirm = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteConfirm = false;
+        submissionToDelete = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (submissionToDelete.HasValue)
+        {
+            try
+            {
+                var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+                var user = authState.User;
+
+                var studentIdClaim = user.FindFirst("StudentId");
+                if (studentIdClaim != null && int.TryParse(studentIdClaim.Value, out var studentId))
+                {
+                    await SubmissionService.RemoveSubmissionAsync(studentId, submissionToDelete.Value, CancellationToken.None);
+                    await LoadSubmissions();
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Помилка видалення подання: " + ex.Message;
+            }
+            finally
+            {
+                showDeleteConfirm = false;
+                submissionToDelete = null;
+            }
+        }
+    }
+
+    private string GetMarkClass(byte markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "mark-excellent",
+            >= 75 => "mark-good",
+            >= 60 => "mark-satisfactory",
+            _ => "mark-unsatisfactory"
+        };
+    }
+}
+

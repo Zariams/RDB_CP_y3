@@ -1,0 +1,167 @@
+@page "/student"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Student
+@using ApplicationLayer.DTOs.Student
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>Панель студента - Система управління навчальним процесом</PageTitle>
+
+<div class="student-dashboard">
+    <div class="dashboard-header">
+        <h1>Панель студента</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else if (dashboardData is not null)
+    {
+        <div class="dashboard-content">
+            <!-- Quick Actions -->
+            <div class="card quick-actions">
+                <div class="card-header">
+                    <h2>Швидкі дії</h2>
+                </div>
+                <div class="card-body">
+                    <div class="actions-grid">
+                        <a href="/student/disciplines" class="action-button">
+                            <i class="fas fa-book"></i>
+                            <span>Мої дисципліни</span>
+                        </a>
+                        <a href="/student/submissions" class="action-button">
+                            <i class="fas fa-file-upload"></i>
+                            <span>Мої подання</span>
+                        </a>
+                        <a href="/student/marks" class="action-button">
+                            <i class="fas fa-chart-line"></i>
+                            <span>Мої оцінки</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="dashboard-row">
+                <!-- Current Semester Summary -->
+                <div class="card semester-summary">
+                    <div class="card-header">
+                        <h2>Поточний семестр</h2>
+                    </div>
+                    <div class="card-body">
+                        @if (dashboardData.CurrentDisciplines.Any())
+                        {
+                            <div class="disciplines-list">
+                                @foreach (var discipline in dashboardData.CurrentDisciplines)
+                                {
+                                    <div class="discipline-item">
+                                        <a href="/student/discipline/@discipline.DisciplineId" class="discipline-link">
+                                            <h3>@discipline.DisciplineName</h3>
+                                        </a>
+                                        <div class="discipline-meta">
+                                            <span class="semester-name">@discipline.SemesterName</span>
+                                            <span class="planned-hours">@discipline.PlannedHours год.</span>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="empty-message">Немає дисциплін у поточному семестрі</p>
+                        }
+                    </div>
+                </div>
+
+                <!-- Latest Marks -->
+                <div class="card latest-marks">
+                    <div class="card-header">
+                        <h2>Останні оцінки</h2>
+                    </div>
+                    <div class="card-body">
+                        @if (dashboardData.LatestMarks.Any())
+                        {
+                            <div class="marks-list">
+                                @foreach (var mark in dashboardData.LatestMarks.Take(10))
+                                {
+                                    <div class="mark-item @GetMarkClass(mark.MarkHundred)">
+                                        <div class="mark-context">
+                                            <div class="mark-discipline">@mark.DisciplineName</div>
+                                            <div class="mark-class">@mark.ClassName</div>
+                                        </div>
+                                        <div class="mark-value">
+                                            <span class="mark-hundred">@mark.MarkHundred/@mark.MaxMark</span>
+                                        </div>
+                                        <div class="mark-date">@mark.EvaluationDate.ToString("dd.MM.yyyy")</div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="card-footer">
+                                <a href="/student/marks" class="btn btn-primary">Переглянути всі оцінки</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="empty-message">Немає оцінок</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IStudentDashboardAppService DashboardService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private StudentDashboardDto? dashboardData;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента. Будь ласка, увійдіть знову.";
+                isLoading = false;
+                return;
+            }
+
+            dashboardData = await DashboardService.GetDashboardAsync(studentId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження даних: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetMarkClass(byte markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "mark-excellent",
+            >= 75 => "mark-good",
+            >= 60 => "mark-satisfactory",
+            _ => "mark-unsatisfactory"
+        };
+    }
+}
+

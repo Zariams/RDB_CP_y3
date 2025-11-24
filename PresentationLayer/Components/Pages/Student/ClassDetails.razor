@@ -1,0 +1,450 @@
+@page "/student/discipline/{DisciplineId:int}/class/{ClassId:int}"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.Extensions.Logging
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>@(classNode?.ClassName ?? "Заняття") - Система управління навчальним процесом</PageTitle>
+
+<div class="class-details-page">
+    <div class="page-header">
+        <a href="/student/discipline/@DisciplineId" class="back-link">← Назад до дисципліни</a>
+        <h1>@(classNode?.ClassName ?? "Заняття")</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else if (classNode != null && disciplineContent != null)
+    {
+        <div class="class-details-content">
+            <!-- Class Information Card -->
+            <div class="card class-info-card">
+                <div class="card-header">
+                    <h2>Інформація про заняття</h2>
+                </div>
+                <div class="card-body">
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="info-label">Назва:</span>
+                            <span class="info-value">@classNode.ClassName</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Максимальний бал:</span>
+                            <span class="info-value">@classNode.MaxMark</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Дисципліна:</span>
+                            <span class="info-value">@disciplineContent.Header.DisciplineName</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Attached Resources Section -->
+            <div class="card resources-card">
+                <div class="card-header">
+                    <h2>Прикріплені файли та матеріали</h2>
+                </div>
+                <div class="card-body">
+                    @if (classNode.Resources.Any())
+                    {
+                        <div class="resources-list">
+                            @foreach (var resource in classNode.Resources)
+                            {
+                                <div class="resource-item">
+                                    <div class="resource-info">
+                                        <i class="fas @GetResourceIcon(resource.ContentType)"></i>
+                                        <span class="resource-name">@resource.FileName</span>
+                                    </div>
+                                    <a href="/api/resources/@resource.ResourceId/download" class="resource-download" target="_blank">
+                                        <i class="fas fa-download"></i> Завантажити
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="empty-message">Немає прикріплених матеріалів для цього заняття</p>
+                    }
+                </div>
+            </div>
+
+            <!-- Marks Card -->
+            @if (classMarks.Any())
+            {
+                <div class="card marks-card">
+                    <div class="card-header">
+                        <h2>Оцінки за заняття</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="marks-list">
+                            @foreach (var mark in classMarks.OrderByDescending(m => m.EvaluationDate))
+                            {
+                                <div class="mark-item @GetMarkClass(mark.MarkHundred)">
+                                    <div class="mark-value">
+                                        <span class="mark-hundred">@mark.MarkHundred/@mark.MaxMark</span>
+                                    </div>
+                                    <div class="mark-date">@mark.EvaluationDate.ToString("dd.MM.yyyy")</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Submission Status Card -->
+            <div class="card status-card">
+                <div class="card-header">
+                    <h2>Статус подання</h2>
+                </div>
+                <div class="card-body">
+                    <div class="status-info">
+                        @if (classNode.Status.Submitted)
+                        {
+                            <span class="status-badge status-submitted">Подано</span>
+                            @if (classNode.Status.Graded)
+                            {
+                                <span class="status-badge status-graded">Оцінено</span>
+                                <div class="mark-display @GetMarkClass(classNode.Status.LatestMarkHundred ?? 0)">
+                                    <strong>Оцінка:</strong> @classNode.Status.LatestMarkHundred/@classNode.MaxMark (@classNode.Status.LatestMarkNational)
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="status-badge status-pending">Очікує оцінки</span>
+                            }
+                            <div class="status-actions">
+                                <a href="/student/submissions?classId=@ClassId" class="btn btn-secondary">
+                                    Переглянути подання
+                                </a>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="status-badge status-not-submitted">Не подано</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submission Details Section (if submitted) -->
+            @if (classNode.Status.Submitted && currentSubmission != null)
+            {
+                <div class="card submission-details-card">
+                    <div class="card-header">
+                        <h2>Моє подання</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="submission-info">
+                            <div class="info-item">
+                                <span class="info-label">Дата подання:</span>
+                                <span class="info-value">@currentSubmission.SubmittedAtUtc.ToString("dd.MM.yyyy HH:mm")</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(currentSubmission.TextAnswer))
+                            {
+                                <div class="info-item">
+                                    <span class="info-label">Текстова відповідь:</span>
+                                    <div class="text-answer-content">@currentSubmission.TextAnswer</div>
+                                </div>
+                            }
+                            @if (currentSubmission.Attachments.Any())
+                            {
+                                <div class="info-item">
+                                    <span class="info-label">Прикріплені файли:</span>
+                                    <div class="attachments-list">
+                                        @foreach (var attachment in currentSubmission.Attachments)
+                                        {
+                                            <div class="attachment-item">
+                                                <i class="fas @GetResourceIcon(attachment.ContentType)"></i>
+                                                <span class="attachment-name">@attachment.FileName</span>
+                                                <a href="/api/submissions/@currentSubmission.SubmissionId/attachments/@attachment.AttachmentId/download" 
+                                                   class="attachment-download" target="_blank">
+                                                    <i class="fas fa-download"></i> Завантажити
+                                                </a>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Submit Answer Section (only if not submitted) -->
+            @if (!classNode.Status.Submitted)
+            {
+                <div class="card submit-card">
+                    <div class="card-header">
+                        <h2>Подати відповідь</h2>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@submissionModel" OnValidSubmit="@HandleSubmit">
+                            <DataAnnotationsValidator />
+                            
+                            <div class="form-group">
+                                <label for="textAnswer">Текстова відповідь (необов'язково):</label>
+                                <InputTextArea id="textAnswer" @bind-Value="submissionModel.TextAnswer" rows="10" class="form-control" />
+                                <ValidationMessage For="@(() => submissionModel.TextAnswer)" />
+                            </div>
+
+                            <div class="form-group">
+                                <label for="fileUpload">Прикріпити файли (необов'язково):</label>
+                                <InputFile id="fileUpload" OnChange="@HandleFilesSelected" multiple class="form-control" />
+                                @if (selectedFiles.Any())
+                                {
+                                    <div class="files-list">
+                                        @foreach (var file in selectedFiles)
+                                        {
+                                            <div class="file-info">
+                                                <i class="fas fa-file"></i>
+                                                <span>@file.Name (@FormatFileSize(file.Size))</span>
+                                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => RemoveFile(file)">
+                                                    <i class="fas fa-times"></i>
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            @if (submissionError != null)
+                            {
+                                <div class="alert alert-danger">
+                                    @submissionError
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(submissionModel.TextAnswer) || selectedFiles.Any())
+                            {
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                        @if (isSubmitting)
+                                        {
+                                            <span>Подається...</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Подати</span>
+                                        }
+                                    </button>
+                                    <a href="/student/discipline/@DisciplineId" class="btn btn-secondary">Скасувати</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="alert alert-info">
+                                    Будь ласка, введіть текстову відповідь або прикріпіть файл(и)
+                                </div>
+                            }
+                        </EditForm>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int DisciplineId { get; set; }
+    [Parameter] public int ClassId { get; set; }
+    [Inject] private IStudentDisciplineBrowseAppService DisciplineService { get; set; } = null!;
+    [Inject] private IStudentSubmissionAppService SubmissionService { get; set; } = null!;
+    [Inject] private IStudentMarksAppService MarksService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private ILogger<ClassDetails> Logger { get; set; } = null!;
+
+    private DisciplineContentDto? disciplineContent;
+    private ClassNodeDto? classNode;
+    private StudentSubmissionDetailDto? currentSubmission;
+    private IReadOnlyList<ClassMarkDto> classMarks = Array.Empty<ClassMarkDto>();
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private string? submissionError;
+    private List<IBrowserFile> selectedFiles = new();
+
+    private SubmissionModel submissionModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClassDetails();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadClassDetails();
+    }
+
+    private async Task LoadClassDetails()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            disciplineContent = await DisciplineService.GetDisciplineContentAsync(studentId, (short)DisciplineId, CancellationToken.None);
+            classNode = disciplineContent?.Topics
+                .SelectMany(t => t.Classes)
+                .FirstOrDefault(c => c.ClassId == ClassId);
+
+            if (classNode == null)
+            {
+                errorMessage = "Заняття не знайдено.";
+            }
+            else
+            {
+                // Load submission details if submitted
+                if (classNode.Status.Submitted)
+                {
+                    currentSubmission = await SubmissionService.GetSubmissionByClassAsync(studentId, ClassId, CancellationToken.None);
+                }
+
+                // Load class marks
+                classMarks = await MarksService.GetMyClassMarksByClassAsync(studentId, ClassId, CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження деталей заняття: " + ex.Message;
+            Logger.LogError(ex, "Error loading class details");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (classNode == null) return;
+
+        try
+        {
+            isSubmitting = true;
+            submissionError = null;
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                submissionError = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            // Validate that at least text or files are provided
+            if (string.IsNullOrWhiteSpace(submissionModel.TextAnswer) && !selectedFiles.Any())
+            {
+                submissionError = "Будь ласка, введіть текстову відповідь або прикріпіть файл(и).";
+                return;
+            }
+
+            await SubmissionService.CreateSubmissionAsync(
+                studentId, 
+                ClassId, 
+                submissionModel.TextAnswer?.Trim(), 
+                (IReadOnlyList<IBrowserFile>)selectedFiles, 
+                CancellationToken.None);
+
+            // Reload class details to update status
+            await LoadClassDetails();
+            
+            // Reset form
+            submissionModel = new SubmissionModel();
+            selectedFiles.Clear();
+        }
+        catch (Exception ex)
+        {
+            submissionError = "Помилка під час подання: " + ex.Message;
+            Logger.LogError(ex, "Error submitting answer");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private void HandleFilesSelected(InputFileChangeEventArgs e)
+    {
+        foreach (var file in e.GetMultipleFiles())
+        {
+            if (!selectedFiles.Any(f => f.Name == file.Name && f.Size == file.Size))
+            {
+                selectedFiles.Add(file);
+            }
+        }
+    }
+
+    private void RemoveFile(IBrowserFile file)
+    {
+        selectedFiles.Remove(file);
+    }
+
+    private string GetMarkClass(byte markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "mark-excellent",
+            >= 75 => "mark-good",
+            >= 60 => "mark-satisfactory",
+            _ => "mark-unsatisfactory"
+        };
+    }
+
+    private string GetResourceIcon(string contentType)
+    {
+        if (string.IsNullOrEmpty(contentType))
+            return "fa-file";
+
+        return contentType.ToLower() switch
+        {
+            var ct when ct.Contains("pdf") => "fa-file-pdf",
+            var ct when ct.Contains("word") || ct.Contains("doc") => "fa-file-word",
+            var ct when ct.Contains("excel") || ct.Contains("xls") => "fa-file-excel",
+            var ct when ct.Contains("image") => "fa-file-image",
+            var ct when ct.Contains("video") => "fa-file-video",
+            _ => "fa-file"
+        };
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "Б", "КБ", "МБ", "ГБ" };
+        double len = bytes;
+        int order = 0;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+
+    private class SubmissionModel
+    {
+        public string? TextAnswer { get; set; }
+    }
+}
+

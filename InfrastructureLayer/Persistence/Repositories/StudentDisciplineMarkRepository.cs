@@ -14,7 +14,14 @@ public class StudentDisciplineMarkRepository : RepositoryBase<StudentDisciplineM
 
     public async Task<IReadOnlyList<StudentDisciplineMark>> GetByStudentAsync(int studentId, CancellationToken cancellationToken = default) =>
         await DbSet.AsNoTracking()
+            .Include(mark => mark.Discipline)
             .Where(mark => mark.StudentId == studentId)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<StudentDisciplineMark>> GetByStudentAndDisciplineAsync(int studentId, int disciplineId, CancellationToken cancellationToken = default) =>
+        await DbSet.AsNoTracking()
+            .Include(mark => mark.Discipline)
+            .Where(mark => mark.StudentId == studentId && mark.DisciplineId == disciplineId)
             .ToListAsync(cancellationToken);
 
     public async Task<StudentDisciplineMark?> GetAsync(int studentId, int disciplineId, byte tryNumber, CancellationToken cancellationToken = default) =>

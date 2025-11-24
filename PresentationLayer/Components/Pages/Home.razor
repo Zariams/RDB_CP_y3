@@ -1,9 +1,24 @@
 ﻿@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+@using InfrastructureLayer.Persistence.Identity
 @inject IOrganizationBrowseAppService OrganizationService
 @inject IDisciplineCatalogAppService DisciplineService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
 
 <PageTitle>Головна - Система управління навчальним процесом</PageTitle>
 
+@if (isRedirecting)
+{
+    <div class="loading-container" style="text-align: center; padding: 3rem;">
+        <p>Перенаправлення...</p>
+    </div>
+}
+else
+{
 <div class="home-page">
     <div class="hero-section">
         <div class="hero-content">
@@ -80,6 +95,7 @@
         </div>
     </div>
 </div>
+}
 
 @code {
     private int facultiesCount;
@@ -87,9 +103,47 @@
     private int specialitiesCount;
     private int disciplinesCount;
     private bool isLoading = true;
+    private bool isRedirecting = false;
 
     protected override async Task OnInitializedAsync()
     {
+        // Check if user is authenticated and has a role
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            // Get the actual user from UserManager to check roles reliably
+            var applicationUser = await UserManager.GetUserAsync(user);
+            if (applicationUser != null)
+            {
+                var userRoles = await UserManager.GetRolesAsync(applicationUser);
+                
+                // Check roles (Identity normalizes to uppercase, so compare case-insensitively)
+                if (userRoles.Any(r => r.Equals("Student", StringComparison.OrdinalIgnoreCase)))
+                {
+                    isRedirecting = true;
+                    NavigationManager.NavigateTo("/student");
+                    return;
+                }
+                // Redirect teachers to their dashboard
+                else if (userRoles.Any(r => r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)))
+                {
+                    isRedirecting = true;
+                    NavigationManager.NavigateTo("/teacher");
+                    return;
+                }
+                // Redirect admins to their dashboard
+                else if (userRoles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)))
+                {
+                    isRedirecting = true;
+                    NavigationManager.NavigateTo("/admin");
+                    return;
+                }
+            }
+        }
+
+        // Load guest content
         try
         {
             var tasks = new[]

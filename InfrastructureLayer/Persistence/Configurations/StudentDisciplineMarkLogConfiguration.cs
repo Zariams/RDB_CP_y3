@@ -20,10 +20,10 @@ public class StudentDisciplineMarkLogConfiguration : IEntityTypeConfiguration<St
             .HasMaxLength(10);
 
         builder.Property(log => log.OldMarkHundred)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(log => log.NewMarkHundred)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(log => log.OldMarkNational)
             .HasMaxLength(20);

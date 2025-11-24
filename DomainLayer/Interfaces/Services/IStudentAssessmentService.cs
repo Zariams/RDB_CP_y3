@@ -9,7 +9,9 @@ namespace DomainLayer.Interfaces.Services;
 public interface IStudentAssessmentService
 {
     Task<IReadOnlyList<StudentClassMark>> GetClassMarksAsync(int studentId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StudentClassMark>> GetClassMarksByClassAsync(int studentId, int classId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StudentDisciplineMark>> GetDisciplineMarksAsync(int studentId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StudentDisciplineMark>> GetDisciplineMarksByDisciplineAsync(int studentId, int disciplineId, CancellationToken cancellationToken = default);
     Task<StudentClassMark> RecordClassMarkAsync(StudentClassMarkCreateRequest request, CancellationToken cancellationToken = default);
     Task<StudentClassMark> UpdateClassMarkAsync(StudentClassMarkUpdateRequest request, CancellationToken cancellationToken = default);
     Task RemoveClassMarkAsync(StudentClassMarkKey key, CancellationToken cancellationToken = default);

@@ -73,7 +73,7 @@ public class StudentConfiguration : IEntityTypeConfiguration<Student>
             .HasColumnType("float");
 
         builder.Property(s => s.ScoreCount)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(s => s.Gender)
             .HasMaxLength(8)

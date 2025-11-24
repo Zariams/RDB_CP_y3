@@ -2,9 +2,11 @@
 using InfrastructureLayer.Persistence.DbContexts;
 using InfrastructureLayer.Persistence.Identity;
 using InfrastructureLayer.Services;
+using InfrastructureLayer.Services.Interfaces;
 using InfrastructureLayer.Settings;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Memory;
@@ -122,6 +124,11 @@ namespace PresentationLayer
                     policy.RequireRole("Student");
                     policy.Requirements.Add(ApplicationLayer.Services.Authorization.Requirements.Student.StudentCanViewOwnRatingsRequirement.Instance);
                 });
+                options.AddPolicy(AuthorizationPolicies.StudentCanAccessDiscipline, policy =>
+                {
+                    policy.RequireRole("Student");
+                    policy.Requirements.Add(new ApplicationLayer.Services.Authorization.Requirements.Student.StudentCanAccessDisciplineRequirement());
+                });
             });
             builder.Services.AddMemoryCache();
             builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
@@ -142,6 +149,7 @@ namespace PresentationLayer
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanViewOwnMarksHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanViewOwnSubmissionsHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanViewOwnRatingsHandler>();
+            builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanAccessDisciplineHandler>();
             builder.Services.AddScoped<IClaimsTransformation, TeacherStudentClaimsTransformer>();
 
             builder.Services.AddHttpContextAccessor();
@@ -206,6 +214,9 @@ namespace PresentationLayer
 
             builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
+            // Register custom claims principal factory to include roles and StudentId/TeacherId
+            builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, InfrastructureLayer.Security.ApplicationUserClaimsPrincipalFactory>();
+
             // Register repositories and Unit of Work
             builder.Services.AddApplicationPersistenceServices();
 
@@ -249,6 +260,44 @@ namespace PresentationLayer
             // Debug endpoints
             app.MapGet("/debug/ping", () => Results.Ok(new { ok = true, time = DateTimeOffset.UtcNow }));
             app.MapGet("/debug/env", (IWebHostEnvironment env) => Results.Ok(new { env.EnvironmentName, env.ApplicationName, env.ContentRootPath }));
+
+            // File download endpoints
+            app.MapGet("/api/submissions/{submissionId:int}/attachments/{attachmentId:int}/download",
+                async (int submissionId, int attachmentId, 
+                    DomainLayer.Interfaces.IUnitOfWork unitOfWork,
+                    IFileStorageService fileStorage,
+                    System.Security.Claims.ClaimsPrincipal user) =>
+                {
+                    var attachment = await unitOfWork.StudentSubmissionAttachments.GetByIdAsync(attachmentId, CancellationToken.None);
+                    if (attachment == null || attachment.SubmissionId != submissionId)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    // Verify the user owns the submission
+                    var submission = await unitOfWork.StudentSubmissions.GetByIdAsync(submissionId, CancellationToken.None);
+                    if (submission == null)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    var studentIdClaim = user.FindFirst("StudentId");
+                    if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId) || submission.StudentId != studentId)
+                    {
+                        return Results.Forbid();
+                    }
+
+                    try
+                    {
+                        var stream = await fileStorage.OpenReadAsync(attachment.FilePath, CancellationToken.None);
+                        return Results.File(stream, attachment.ContentType, attachment.FileName);
+                    }
+                    catch (System.IO.FileNotFoundException)
+                    {
+                        return Results.NotFound();
+                    }
+                })
+                .RequireAuthorization();
 
             // Add additional endpoints required by the Identity /Account Razor components.
             app.MapAdditionalIdentityEndpoints();

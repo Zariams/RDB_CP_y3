@@ -14,8 +14,11 @@ public sealed class CurrentDisciplineDto
 public sealed class LatestMarkDto
 {
 	public int? ClassId { get; set; }
-	public string ContextName { get; set; } = string.Empty;
+	public string ClassName { get; set; } = string.Empty;
+	public int? DisciplineId { get; set; }
+	public string DisciplineName { get; set; } = string.Empty;
 	public byte MarkHundred { get; set; }
+	public byte MaxMark { get; set; }
 	public string MarkNational { get; set; } = string.Empty;
 	public DateTime EvaluationDate { get; set; }
 }

@@ -45,13 +45,15 @@ public sealed class StudentDisciplineBrowseAppService : IStudentDisciplineBrowse
 			? await _curriculumPlanningService.GetCurrentSemesterCurriculumAsync(student.SpecialityId.Value, student.EnrollYear, cancellationToken)
 			: await _curriculumPlanningService.GetCurriculumAsync(student.SpecialityId.Value, student.EnrollYear, cancellationToken);
 
-		return nodes
-			.Where(n => n.Type == CurriculumPlanType.Discipline && n.DisciplineId.HasValue)
+		// Recursively extract all discipline nodes from the hierarchy
+		var allDisciplineNodes = ExtractDisciplineNodes(nodes);
+		
+		return allDisciplineNodes
 			.Select(n => new StudentDisciplineListItemDto
 			{
 				DisciplineId = n.DisciplineId!.Value,
 				DisciplineName = n.Name,
-				SemesterName = string.Empty,
+				SemesterName = GetSemesterName(n, nodes),
 				PlannedHours = n.PlannedHours ?? 0
 			})
 			.OrderBy(d => d.SemesterName)
@@ -62,21 +64,18 @@ public sealed class StudentDisciplineBrowseAppService : IStudentDisciplineBrowse
 	public async Task<DisciplineContentDto> GetDisciplineContentAsync(int studentId, int disciplineId, CancellationToken cancellationToken = default)
 	{
 		var user = _httpContextAccessor.HttpContext?.User;
+		// Authorization policy StudentCanAccessDiscipline handles enrollment validation
 		await _authorization.AuthorizeAsync(user!, disciplineId, "StudentCanAccessDiscipline");
 
-		// Validate enrollment via curriculum
 		var student = await _unitOfWork.Students.GetByIdAsync(studentId, cancellationToken);
 		if (student?.SpecialityId == null)
 		{
 			return new DisciplineContentDto();
 		}
 
-		var nodes = await _curriculumPlanningService.GetCurriculumAsync(student.SpecialityId.Value, student.EnrollYear, cancellationToken);
-		var enrolled = nodes.Any(n => n.Type == CurriculumPlanType.Discipline && n.DisciplineId == disciplineId);
-		if (!enrolled)
-		{
-			return new DisciplineContentDto();
-		}
+		// Get discipline name
+		var discipline = await _unitOfWork.Disciplines.GetByIdAsync(disciplineId, cancellationToken);
+		var disciplineName = discipline?.Name ?? string.Empty;
 
 		// Build content tree
 		var topics = await _unitOfWork.Topics.ListAsync(t => t.DisciplineId == disciplineId, cancellationToken);
@@ -86,8 +85,11 @@ public sealed class StudentDisciplineBrowseAppService : IStudentDisciplineBrowse
 		var resources = await _unitOfWork.ClassResources.ListAsync(r => classIds.Contains(r.ClassId ?? -1), cancellationToken);
 
 		// Submission summaries to compute status
+		// Handle multiple submissions per class by taking the latest one
 		var submissionSummaries = await _submissionService.GetSubmissionsByDisciplineForStudentAsync(disciplineId, studentId, cancellationToken);
-		var submittedByClass = submissionSummaries.ToDictionary(s => s.ClassId, s => s);
+		var submittedByClass = submissionSummaries
+			.GroupBy(s => s.ClassId)
+			.ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.SubmittedAtUtc).First());
 
 		var classLookup = classes
 			.GroupBy(c => c.TopicId)
@@ -144,10 +146,104 @@ public sealed class StudentDisciplineBrowseAppService : IStudentDisciplineBrowse
 			Header = new DisciplineHeaderDto
 			{
 				DisciplineId = disciplineId,
-				DisciplineName = topics.FirstOrDefault()?.Discipline?.Name ?? string.Empty
+				DisciplineName = disciplineName
 			},
 			Topics = topicDtos
 		};
+	}
+
+	private static IReadOnlyList<DomainLayer.ValueObjects.CurriculumPlanNode> ExtractDisciplineNodes(
+		IReadOnlyList<DomainLayer.ValueObjects.CurriculumPlanNode> nodes)
+	{
+		var result = new List<DomainLayer.ValueObjects.CurriculumPlanNode>();
+		
+		foreach (var node in nodes)
+		{
+			// If this node is a discipline, add it
+			if (node.Type == DomainLayer.ValueObjects.CurriculumPlanType.Discipline && node.DisciplineId.HasValue)
+			{
+				result.Add(node);
+			}
+			
+			// Recursively process children
+			if (node.Children != null && node.Children.Count > 0)
+			{
+				result.AddRange(ExtractDisciplineNodes(node.Children));
+			}
+		}
+		
+		return result;
+	}
+
+	private static string GetSemesterName(
+		DomainLayer.ValueObjects.CurriculumPlanNode disciplineNode,
+		IReadOnlyList<DomainLayer.ValueObjects.CurriculumPlanNode> rootNodes)
+	{
+		// Find the parent semester node by traversing up the hierarchy
+		foreach (var root in rootNodes)
+		{
+			var semester = FindParentSemester(disciplineNode, root);
+			if (semester != null)
+			{
+				return semester.Name;
+			}
+		}
+		
+		return string.Empty;
+	}
+
+	private static DomainLayer.ValueObjects.CurriculumPlanNode? FindParentSemester(
+		DomainLayer.ValueObjects.CurriculumPlanNode targetNode,
+		DomainLayer.ValueObjects.CurriculumPlanNode currentNode)
+	{
+		// Check if current node is a semester and contains the target discipline
+		if (currentNode.Type == DomainLayer.ValueObjects.CurriculumPlanType.Semester)
+		{
+			if (ContainsNode(currentNode, targetNode))
+			{
+				return currentNode;
+			}
+		}
+		
+		// Recursively search children
+		if (currentNode.Children != null)
+		{
+			foreach (var child in currentNode.Children)
+			{
+				var found = FindParentSemester(targetNode, child);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		
+		return null;
+	}
+
+	private static bool ContainsNode(
+		DomainLayer.ValueObjects.CurriculumPlanNode parent,
+		DomainLayer.ValueObjects.CurriculumPlanNode target)
+	{
+		if (parent.Children == null)
+		{
+			return false;
+		}
+		
+		foreach (var child in parent.Children)
+		{
+			if (child.Id == target.Id)
+			{
+				return true;
+			}
+			
+			if (ContainsNode(child, target))
+			{
+				return true;
+			}
+		}
+		
+		return false;
 	}
 }
 

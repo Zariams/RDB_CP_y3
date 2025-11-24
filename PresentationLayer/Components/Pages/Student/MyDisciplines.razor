@@ -1,0 +1,166 @@
+@page "/student/disciplines"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Student
+@using ApplicationLayer.DTOs.Student
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>Мої дисципліни - Система управління навчальним процесом</PageTitle>
+
+<div class="my-disciplines-page">
+    <div class="page-header">
+        <h1>Мої дисципліни</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <!-- Filter Panel -->
+        <div class="filter-panel">
+            <div class="filter-group">
+                <label>Фільтр:</label>
+                <div class="radio-group">
+                    <label class="radio-label">
+                        <input type="radio" name="semesterFilter" value="true" checked="@(onlyCurrentSemester)" 
+                               @onchange="OnFilterChanged" />
+                        <span>Поточний семестр</span>
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="semesterFilter" value="false" checked="@(!onlyCurrentSemester)" 
+                               @onchange="OnFilterChanged" />
+                        <span>Всі семестри</span>
+                    </label>
+                </div>
+            </div>
+            <div class="filter-group">
+                <label>Пошук:</label>
+                <input type="text" class="form-control" placeholder="Назва дисципліни..." 
+                       value="@searchQuery" @oninput="OnSearchChanged" />
+            </div>
+        </div>
+
+        <!-- Disciplines List -->
+        <div class="disciplines-container">
+            @if (filteredDisciplines.Any())
+            {
+                <div class="disciplines-grid">
+                    @foreach (var discipline in filteredDisciplines)
+                    {
+                        <div class="discipline-card">
+                            <a href="/student/discipline/@discipline.DisciplineId" class="discipline-link">
+                                <h3>@discipline.DisciplineName</h3>
+                            </a>
+                            <div class="discipline-info">
+                                <div class="info-item">
+                                    <span class="info-label">Семестр:</span>
+                                    <span class="info-value">@discipline.SemesterName</span>
+                                </div>
+                                <div class="info-item">
+                                    <span class="info-label">Годин:</span>
+                                    <span class="info-value">@discipline.PlannedHours</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>Немає дисциплін</p>
+                    @if (onlyCurrentSemester)
+                    {
+                        <p class="empty-hint">Спробуйте переглянути всі семестри</p>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IStudentDisciplineBrowseAppService DisciplineService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private IReadOnlyList<StudentDisciplineListItemDto> disciplines = Array.Empty<StudentDisciplineListItemDto>();
+    private IReadOnlyList<StudentDisciplineListItemDto> filteredDisciplines = Array.Empty<StudentDisciplineListItemDto>();
+    private bool isLoading = true;
+    private bool onlyCurrentSemester = true;
+    private string searchQuery = string.Empty;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplines();
+    }
+
+    private async Task LoadDisciplines()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            disciplines = await DisciplineService.GetMyDisciplinesAsync(studentId, onlyCurrentSemester, CancellationToken.None);
+            ApplySearchFilter();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження дисциплін: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnFilterChanged(ChangeEventArgs e)
+    {
+        if (bool.TryParse(e.Value?.ToString(), out var value))
+        {
+            onlyCurrentSemester = value;
+            await LoadDisciplines();
+        }
+    }
+
+    private void OnSearchChanged(ChangeEventArgs e)
+    {
+        searchQuery = e.Value?.ToString() ?? string.Empty;
+        ApplySearchFilter();
+    }
+
+    private void ApplySearchFilter()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            filteredDisciplines = disciplines;
+        }
+        else
+        {
+            var query = searchQuery.Trim().ToLowerInvariant();
+            filteredDisciplines = disciplines
+                .Where(d => d.DisciplineName.ToLowerInvariant().Contains(query))
+                .ToList();
+        }
+    }
+}
+

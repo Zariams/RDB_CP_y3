@@ -8,6 +8,7 @@ public sealed class StudentSubmissionListItemDto
 {
 	public int SubmissionId { get; set; }
 	public int ClassId { get; set; }
+	public int DisciplineId { get; set; }
 	public string ClassName { get; set; } = string.Empty;
 	public string DisciplineName { get; set; } = string.Empty;
 	public bool IsGraded { get; set; }
@@ -37,6 +38,22 @@ public sealed class PagedResult<T>
 {
 	public int Total { get; set; }
 	public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();
+}
+
+public sealed class StudentSubmissionDetailDto
+{
+	public int SubmissionId { get; set; }
+	public int ClassId { get; set; }
+	public string? TextAnswer { get; set; }
+	public DateTime SubmittedAtUtc { get; set; }
+	public IReadOnlyList<StudentSubmissionAttachmentDetailDto> Attachments { get; set; } = Array.Empty<StudentSubmissionAttachmentDetailDto>();
+}
+
+public sealed class StudentSubmissionAttachmentDetailDto
+{
+	public int AttachmentId { get; set; }
+	public string FileName { get; set; } = string.Empty;
+	public string ContentType { get; set; } = string.Empty;
 }
 
 

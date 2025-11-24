@@ -16,7 +16,7 @@ public class StudentDisciplineMarkConfiguration : IEntityTypeConfiguration<Stude
         builder.HasKey(sdm => new { sdm.StudentId, sdm.DisciplineId, sdm.TryNumber });
 
         builder.Property(sdm => sdm.MarkHundred)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(sdm => sdm.MarkNational)
             .IsRequired()
@@ -26,7 +26,7 @@ public class StudentDisciplineMarkConfiguration : IEntityTypeConfiguration<Stude
                 v => NationalMark.From(v));
 
         builder.Property(sdm => sdm.TryNumber)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.Property(sdm => sdm.EvaluationDate)
             .HasColumnType("date");

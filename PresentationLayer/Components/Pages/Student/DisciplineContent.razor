@@ -1,0 +1,293 @@
+@page "/student/discipline/{DisciplineId:int}"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Student
+@using ApplicationLayer.DTOs.Student
+@attribute [Authorize(Roles = "Student")]
+
+<PageTitle>@(disciplineContent?.Header.DisciplineName ?? "Дисципліна") - Система управління навчальним процесом</PageTitle>
+
+<div class="discipline-content-page">
+    <div class="page-header">
+        <a href="/student/disciplines" class="back-link">← Назад до дисциплін</a>
+        <h1>@(disciplineContent?.Header.DisciplineName ?? "Дисципліна")</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else if (disciplineContent is not null)
+    {
+        <!-- Discipline Header -->
+        <div class="discipline-header-card row">
+            <h2 class="col-8">@disciplineContent.Header.DisciplineName</h2>
+
+            <!-- Discipline Marks -->
+            @if (disciplineMarks.Any())
+            {
+                <div class="card-body col-4">
+                    <div class="marks-list">
+                        @foreach (var mark in disciplineMarks.OrderByDescending(m => m.EvaluationDate))
+                        {
+                            <div class="mark-item @GetMarkClass(mark.MarkHundred)">
+                                <div class="mark-value">
+                                    <span class="mark-hundred">@mark.MarkHundred/100</span>
+                                    <span class="mark-national">@mark.MarkNational</span>
+                                </div>
+                                <div class="mark-date">@mark.EvaluationDate.ToString("dd.MM.yyyy")</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            
+        </div>
+
+
+        <!-- Topics Tree -->
+        <div class="topics-container">
+            @if (disciplineContent.Topics.Any())
+            {
+                @foreach (var topic in disciplineContent.Topics.OrderBy(t => t.Order))
+                {
+                    <div class="topic-section">
+                        <div class="topic-header" @onclick="() => ToggleTopic(topic.TopicId)">
+                            <h3>@topic.TopicName</h3>
+                            <i class="fas @(expandedTopics.Contains(topic.TopicId) ? "fa-chevron-up" : "fa-chevron-down")"></i>
+                        </div>
+                        @if (expandedTopics.Contains(topic.TopicId))
+                        {
+                            <div class="topic-content">
+                                @if (topic.Classes.Any())
+                                {
+                                    @foreach (var classItem in topic.Classes)
+                                    {
+                                        <div class="class-card">
+                                            <div class="class-header">
+                                                <h4>@classItem.ClassName</h4>
+                                                <span class="class-type-badge">@GetClassTypeName(classItem.ClassName)</span>
+                                            </div>
+                                            <div class="class-info">
+                                                <span class="max-mark">Макс. бал: @classItem.MaxMark</span>
+                                            </div>
+                                            <div class="class-status">
+                                                @if (classItem.Status.Submitted)
+                                                {
+                                                    <span class="status-badge status-submitted">Подано</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="status-badge status-not-submitted">Не подано</span>
+                                                }
+                                                @if (classItem.Status.Graded)
+                                                {
+                                                    <span class="status-badge status-graded">Оцінено</span>
+                                                    <span class="mark-display @GetMarkClass(classItem.Status.LatestMarkHundred ?? 0)">
+                                                        @classItem.Status.LatestMarkHundred/@classItem.MaxMark (@classItem.Status.LatestMarkNational)
+                                                    </span>
+                                                }
+                                            </div>
+                                            <!-- Class Marks -->
+                                            @if (classMarksByClass.TryGetValue(classItem.ClassId, out var classMarks) && classMarks.Any())
+                                            {
+                                                <div class="class-marks-section">
+                                                    <h5>Оцінки за заняття:</h5>
+                                                    <div class="marks-list">
+                                                        @foreach (var mark in classMarks.OrderByDescending(m => m.EvaluationDate))
+                                                        {
+                                                            <div class="mark-item-small @GetMarkClass(mark.MarkHundred)">
+                                                                <span class="mark-value">@mark.MarkHundred/@mark.MaxMark</span>
+                                                                <span class="mark-date">@mark.EvaluationDate.ToString("dd.MM.yyyy")</span>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                            <div class="class-actions">
+                                                <a href="/student/discipline/@DisciplineId/class/@classItem.ClassId" class="btn btn-primary">
+                                                    Деталі заняття
+                                                </a>
+                                                @if (classItem.Status.Submitted)
+                                                {
+                                                    <a href="/student/submissions?classId=@classItem.ClassId" class="btn btn-secondary">
+                                                        Переглянути подання
+                                                    </a>
+                                                }
+                                            </div>
+                                            <!-- Resources Section -->
+                                            <div class="resources-section">
+                                                <h5>Прикріплені файли та матеріали</h5>
+                                                @if (classItem.Resources.Any())
+                                                {
+                                                    <div class="resources-list">
+                                                        @foreach (var resource in classItem.Resources)
+                                                        {
+                                                            <div class="resource-item">
+                                                                <i class="fas @GetResourceIcon(resource.ContentType)"></i>
+                                                                <span class="resource-name">@resource.FileName</span>
+                                                                <a href="/api/resources/@resource.ResourceId/download" class="resource-download" target="_blank">
+                                                                    <i class="fas fa-download"></i> Завантажити
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <p class="empty-resources">Немає прикріплених матеріалів</p>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="empty-classes">Немає занять у цій темі</p>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>Немає тем у цій дисципліні</p>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int DisciplineId { get; set; }
+    [Inject] private IStudentDisciplineBrowseAppService DisciplineService { get; set; } = null!;
+    [Inject] private IStudentMarksAppService MarksService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private DisciplineContentDto? disciplineContent;
+    private IReadOnlyList<DisciplineMarkDto> disciplineMarks = Array.Empty<DisciplineMarkDto>();
+    private Dictionary<int, IReadOnlyList<ClassMarkDto>> classMarksByClass = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+    private HashSet<int> expandedTopics = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplineContent();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadDisciplineContent();
+    }
+
+    private async Task LoadDisciplineContent()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            var studentIdClaim = user.FindFirst("StudentId");
+            if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор студента.";
+                return;
+            }
+
+            disciplineContent = await DisciplineService.GetDisciplineContentAsync(studentId, DisciplineId, CancellationToken.None);
+            
+            // Load discipline marks
+            disciplineMarks = await MarksService.GetMyDisciplineMarksByDisciplineAsync(studentId, DisciplineId, CancellationToken.None);
+
+            // Load class marks for all classes in this discipline
+            if (disciplineContent?.Topics != null)
+            {
+                var allClassIds = disciplineContent.Topics
+                    .SelectMany(t => t.Classes)
+                    .Select(c => c.ClassId)
+                    .ToList();
+
+                foreach (var classId in allClassIds)
+                {
+                    var marks = await MarksService.GetMyClassMarksByClassAsync(studentId, classId, CancellationToken.None);
+                    if (marks.Any())
+                    {
+                        classMarksByClass[classId] = marks;
+                    }
+                }
+            }
+            
+            // Expand first topic by default
+            if (disciplineContent?.Topics.Any() == true)
+            {
+                expandedTopics.Add(disciplineContent.Topics.OrderBy(t => t.Order).First().TopicId);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження контенту дисципліни: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleTopic(int topicId)
+    {
+        if (expandedTopics.Contains(topicId))
+        {
+            expandedTopics.Remove(topicId);
+        }
+        else
+        {
+            expandedTopics.Add(topicId);
+        }
+    }
+
+    private string GetClassTypeName(string className)
+    {
+        // This is a placeholder - you may need to get actual class type from DTO
+        return "Заняття";
+    }
+
+    private string GetMarkClass(byte markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "mark-excellent",
+            >= 75 => "mark-good",
+            >= 60 => "mark-satisfactory",
+            _ => "mark-unsatisfactory"
+        };
+    }
+
+    private string GetResourceIcon(string contentType)
+    {
+        if (string.IsNullOrEmpty(contentType))
+            return "fa-file";
+
+        return contentType.ToLower() switch
+        {
+            var ct when ct.Contains("pdf") => "fa-file-pdf",
+            var ct when ct.Contains("word") || ct.Contains("doc") => "fa-file-word",
+            var ct when ct.Contains("excel") || ct.Contains("xls") => "fa-file-excel",
+            var ct when ct.Contains("image") => "fa-file-image",
+            var ct when ct.Contains("video") => "fa-file-video",
+            _ => "fa-file"
+        };
+    }
+}
+

@@ -20,7 +20,7 @@ public class TopicConfiguration : IEntityTypeConfiguration<Topic>
             .HasMaxLength(50);
 
         builder.Property(t => t.OrderNumber)
-            .HasColumnType("tinyint");
+            .HasColumnType("tinyint unsigned");
 
         builder.HasOne(t => t.Discipline)
             .WithMany(d => d.Topics)

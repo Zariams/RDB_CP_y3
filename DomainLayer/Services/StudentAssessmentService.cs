@@ -46,8 +46,14 @@ public class StudentAssessmentService : IStudentAssessmentService
     public Task<IReadOnlyList<StudentClassMark>> GetClassMarksAsync(int studentId, CancellationToken cancellationToken = default) =>
         _studentClassMarkRepository.GetByStudentAsync(studentId, cancellationToken);
 
+    public Task<IReadOnlyList<StudentClassMark>> GetClassMarksByClassAsync(int studentId, int classId, CancellationToken cancellationToken = default) =>
+        _studentClassMarkRepository.GetByStudentAndClassAsync(studentId, classId, cancellationToken);
+
     public Task<IReadOnlyList<StudentDisciplineMark>> GetDisciplineMarksAsync(int studentId, CancellationToken cancellationToken = default) =>
         _studentDisciplineMarkRepository.GetByStudentAsync(studentId, cancellationToken);
+
+    public Task<IReadOnlyList<StudentDisciplineMark>> GetDisciplineMarksByDisciplineAsync(int studentId, int disciplineId, CancellationToken cancellationToken = default) =>
+        _studentDisciplineMarkRepository.GetByStudentAndDisciplineAsync(studentId, disciplineId, cancellationToken);
 
     public async Task<StudentClassMark> RecordClassMarkAsync(StudentClassMarkCreateRequest request, CancellationToken cancellationToken = default)
     {

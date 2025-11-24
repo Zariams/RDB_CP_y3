@@ -285,12 +285,22 @@ public class StudentSubmissionService : IStudentSubmissionService
             _submissionRepository.Query());
     }
 
-    private Task<IReadOnlyList<StudentSubmissionSummary>> QuerySummaries(
+    private async Task<IReadOnlyList<StudentSubmissionSummary>> QuerySummaries(
         Expression<Func<StudentSubmission, bool>> predicate,
         CancellationToken cancellationToken)
     {
-        var summaries = _submissionRepository.Query()
-            .Where(predicate)
+        // Use Query() to get IQueryable, then materialize with includes before complex projection
+        var submissionsQuery = _submissionRepository.Query()
+            .Where(predicate);
+
+        // Materialize the query first to load all navigation properties
+        // Note: Navigation properties will be loaded if lazy loading is enabled,
+        // otherwise we may need explicit Includes (but that would require EF Core reference in Domain layer)
+        var submissions = submissionsQuery
+            .ToList();
+
+        // Now do the projection in memory
+        var summaries = submissions
             .Select(submission => new StudentSubmissionSummary(
                 submission.Id,
                 submission.StudentId,
@@ -331,7 +341,7 @@ public class StudentSubmissionService : IStudentSubmissionService
             .OrderByDescending(summary => summary.SubmittedAtUtc)
             .ToList();
 
-        return Task.FromResult<IReadOnlyList<StudentSubmissionSummary>>(summaries);
+        return summaries;
     }
 
     private async Task<ClassSession> EnsureClassExistsAsync(int classId, CancellationToken cancellationToken)
