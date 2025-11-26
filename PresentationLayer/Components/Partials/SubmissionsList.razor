@@ -1,0 +1,238 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="submissions-list-container">
+    <div class="filters-section">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label>Студент (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID студента" 
+                       value="@(currentQuery?.StudentId?.ToString() ?? "")" 
+                       @oninput="HandleStudentIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Заняття (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID заняття" 
+                       value="@(currentQuery?.ClassId?.ToString() ?? "")" 
+                       @oninput="HandleClassIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Тип:</label>
+                <select class="form-control filter-input" @bind="submissionTypeFilter" @bind:event="onchange">
+                    <option value="">Всі</option>
+                    <option value="File">Файл</option>
+                    <option value="Text">Текст</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Статус:</label>
+                <select class="form-control filter-input" @bind="isGradedFilter" @bind:event="onchange">
+                    <option value="">Всі</option>
+                    <option value="true">Оцінено</option>
+                    <option value="false">Не оцінено</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button class="btn btn-primary" @onclick="ApplyFilters">Застосувати</button>
+                <button class="btn btn-secondary" @onclick="ResetFilters">Скинути</button>
+            </div>
+        </div>
+    </div>
+
+    @if (Submissions != null && Submissions.Items != null && Submissions.Items.Count > 0)
+    {
+        <table class="submissions-table">
+            <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Заняття</th>
+                    <th>Дисципліна</th>
+                    <th>Тип</th>
+                    <th>Дата подання</th>
+                    <th>Статус</th>
+                    <th>Оцінка</th>
+                    <th>Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var submission in Submissions.Items)
+                {
+                    <tr>
+                        <td>
+                            <a href="/admin/students/@submission.StudentId" class="student-link">
+                                @submission.StudentName
+                            </a>
+                        </td>
+                        <td>@submission.ClassName</td>
+                        <td>@submission.DisciplineName</td>
+                        <td>
+                            <span class="badge badge-info">@submission.SubmissionType</span>
+                        </td>
+                        <td>@submission.SubmittedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>
+                            @if (submission.IsGraded)
+                            {
+                                <span class="badge badge-success">Оцінено</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-secondary">Не оцінено</span>
+                            }
+                        </td>
+                        <td>
+                            @if (submission.IsGraded && submission.Grade.HasValue)
+                            {
+                                <strong>@submission.Grade</strong>
+                                @if (!string.IsNullOrEmpty(submission.GradeNational))
+                                {
+                                    <span> (@submission.GradeNational)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn-icon btn-view" @onclick="() => OnView?.Invoke(submission.Id)" title="Переглянути">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button class="btn-icon btn-edit" @onclick="() => OnEdit?.Invoke(submission.Id)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-delete" @onclick="() => OnDelete?.Invoke(submission.Id)" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (Submissions.TotalCount > Submissions.PageSize)
+        {
+            <div class="pagination">
+                <button class="btn btn-secondary" @onclick="PreviousPage" disabled="@(Submissions.Page <= 1)">
+                    <i class="fas fa-chevron-left"></i> Попередня
+                </button>
+                <span class="page-info">Сторінка @Submissions.Page з @totalPages</span>
+                <button class="btn btn-secondary" @onclick="NextPage" disabled="@(Submissions.Page >= totalPages)">
+                    Наступна <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        }
+    }
+    else
+    {
+        <p class="empty-message">Немає подань</p>
+    }
+</div>
+
+@code {
+    [Parameter] public ApplicationLayer.DTOs.Admin.PagedResult<SubmissionDto>? Submissions { get; set; }
+    [Parameter] public Action<int>? OnView { get; set; }
+    [Parameter] public Action<int>? OnEdit { get; set; }
+    [Parameter] public Action<int>? OnDelete { get; set; }
+    [Parameter] public Func<SubmissionQuery, Task>? OnFilter { get; set; }
+
+    private SubmissionQuery? currentQuery;
+    private int totalPages = 1;
+    private string? submissionTypeFilter;
+    private string? isGradedFilter;
+
+    protected override void OnParametersSet()
+    {
+        if (Submissions != null)
+        {
+            totalPages = (int)Math.Ceiling((double)Submissions.TotalCount / Submissions.PageSize);
+            currentQuery = new SubmissionQuery(
+                null, null, null, null, null, null, null,
+                Submissions.Page,
+                Submissions.PageSize
+            );
+        }
+    }
+
+    private void HandleStudentIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            currentQuery = currentQuery != null ? new SubmissionQuery(null, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : null;
+        }
+        else if (int.TryParse(value, out var studentId))
+        {
+            currentQuery = currentQuery != null ? new SubmissionQuery(studentId, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : new SubmissionQuery(studentId, null, null, null, null, null, null, 1, 20);
+        }
+    }
+
+    private void HandleClassIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            currentQuery = currentQuery != null ? new SubmissionQuery(currentQuery.StudentId, null, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : null;
+        }
+        else if (int.TryParse(value, out var classId))
+        {
+            currentQuery = currentQuery != null ? new SubmissionQuery(currentQuery.StudentId, classId, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : new SubmissionQuery(null, classId, null, null, null, null, null, 1, 20);
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        if (OnFilter != null && currentQuery != null)
+        {
+            var query = new SubmissionQuery(
+                currentQuery.StudentId,
+                currentQuery.ClassId,
+                currentQuery.DisciplineId,
+                string.IsNullOrWhiteSpace(submissionTypeFilter) ? null : submissionTypeFilter,
+                string.IsNullOrWhiteSpace(isGradedFilter) ? null : bool.Parse(isGradedFilter),
+                currentQuery.FromDate,
+                currentQuery.ToDate,
+                currentQuery.Page,
+                currentQuery.PageSize
+            );
+            await OnFilter(query);
+        }
+    }
+
+    private async Task ResetFilters()
+    {
+        submissionTypeFilter = null;
+        isGradedFilter = null;
+        currentQuery = new SubmissionQuery(null, null, null, null, null, null, null, 1, 20);
+        if (OnFilter != null)
+        {
+            await OnFilter(currentQuery);
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentQuery != null && currentQuery.Page > 1)
+        {
+            currentQuery = new SubmissionQuery(currentQuery.StudentId, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page - 1, currentQuery.PageSize);
+            if (OnFilter != null)
+                await OnFilter(currentQuery);
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentQuery != null && currentQuery.Page < totalPages)
+        {
+            currentQuery = new SubmissionQuery(currentQuery.StudentId, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.SubmissionType, currentQuery.IsGraded, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page + 1, currentQuery.PageSize);
+            if (OnFilter != null)
+                await OnFilter(currentQuery);
+        }
+    }
+}
+
+
+
+

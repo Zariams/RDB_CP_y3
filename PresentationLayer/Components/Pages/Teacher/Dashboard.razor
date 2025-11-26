@@ -1,0 +1,237 @@
+@page "/teacher"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>Панель викладача - Система управління навчальним процесом</PageTitle>
+
+<div class="teacher-dashboard">
+    <div class="dashboard-header">
+        <h1>Панель викладача</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="dashboard-content">
+            <!-- Quick Actions -->
+            <div class="card quick-actions">
+                <div class="card-header">
+                    <h2>Швидкі дії</h2>
+                </div>
+                <div class="card-body">
+                    <div class="actions-grid">
+                        <a href="/teacher/disciplines" class="action-button">
+                            <i class="fas fa-book"></i>
+                            <span>Мої дисципліни</span>
+                        </a>
+                        <a href="/teacher/submissions" class="action-button">
+                            <i class="fas fa-file-upload"></i>
+                            <span>Черга подань</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-row">
+                <!-- My Disciplines Summary -->
+                <div class="card my-disciplines-summary">
+                    <div class="card-header">
+                        <h2>Мої дисципліни</h2>
+                    </div>
+                    <div class="card-body">
+                        @if (disciplines.Any())
+                        {
+                            <div class="disciplines-list">
+                                @foreach (var discipline in disciplines.Take(10))
+                                {
+                                    <div class="discipline-item">
+                                        <a href="/teacher/discipline/@discipline.DisciplineId" class="discipline-link">
+                                            <h3>@discipline.DisciplineName</h3>
+                                        </a>
+                                        <div class="discipline-meta">
+                                            <span class="role-badge @GetRoleClass(discipline.Role)">@discipline.Role</span>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            @if (disciplines.Count > 10)
+                            {
+                                <div class="card-footer">
+                                    <a href="/teacher/disciplines" class="btn btn-primary">Переглянути всі дисципліни</a>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <p class="empty-message">Немає призначених дисциплін</p>
+                        }
+                    </div>
+                </div>
+
+                <!-- Pending Submissions Queue -->
+                <div class="card pending-submissions">
+                    <div class="card-header">
+                        <h2>Очікують оцінки</h2>
+                    </div>
+                    <div class="card-body">
+                        @if (pendingSubmissions.Any())
+                        {
+                            <div class="submissions-list">
+                                @foreach (var submission in pendingSubmissions.Take(15))
+                                {
+                                    <div class="submission-item">
+                                        <div class="submission-info">
+                                            <div class="submission-student">@submission.StudentName</div>
+                                            <div class="submission-class">@submission.ClassName</div>
+                                            <div class="submission-discipline">@GetDisciplineName(submission.ClassId)</div>
+                                            <div class="submission-date">@submission.SubmittedAt.ToString("dd.MM.yyyy HH:mm")</div>
+                                        </div>
+                                        <div class="submission-actions">
+                                            <a href="/teacher/submissions?submissionId=@submission.SubmissionId" class="btn btn-sm btn-primary">
+                                                Оцінити
+                                            </a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="card-footer">
+                                <a href="/teacher/submissions" class="btn btn-primary">Переглянути всі подання</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="empty-message">Немає подань, що очікують оцінки</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private ITeacherDisciplineDashboardAppService DashboardService { get; set; } = null!;
+    [Inject] private ITeacherRosterQueriesAppService RosterService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private IReadOnlyList<TeacherDisciplineListItemDto> disciplines = Array.Empty<TeacherDisciplineListItemDto>();
+    private List<PendingSubmissionRowDto> pendingSubmissions = new();
+    private Dictionary<int, string> disciplineNames = new();
+    private Dictionary<int, int> classToDisciplineMap = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            // Check if user is in Teacher role
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                isLoading = false;
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Ваш обліковий запис не пов'язаний з записом викладача. Зверніться до адміністратора для налаштування облікового запису.";
+                isLoading = false;
+                return;
+            }
+
+            // Load disciplines
+            disciplines = await RosterService.GetMyDisciplinesAsync(teacherId, CancellationToken.None);
+
+            // Build discipline names dictionary for quick lookup
+            disciplineNames = disciplines.ToDictionary(d => d.DisciplineId, d => d.DisciplineName);
+
+            // Load dashboard data for each discipline (limit to top 5 to avoid too many calls)
+            var disciplinesToLoad = disciplines.Take(5).ToList();
+            var allPendingSubmissions = new List<PendingSubmissionRowDto>();
+
+            foreach (var discipline in disciplines)
+            {
+                try
+                {
+                    var dashboardData = await DashboardService.GetDashboardAsync(
+                        teacherId, 
+                        discipline.DisciplineId, 
+                        onlyCurrentSemester: true, 
+                        CancellationToken.None);
+
+                    if (dashboardData.Pending.Any())
+                    {
+                        // Map class IDs to discipline ID for later lookup
+                        foreach (var submission in dashboardData.Pending)
+                        {
+                            classToDisciplineMap[submission.ClassId] = discipline.DisciplineId;
+                        }
+                        allPendingSubmissions.AddRange(dashboardData.Pending);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Log error but continue loading other disciplines
+                    Console.WriteLine($"Error loading dashboard for discipline {discipline.DisciplineId}: {ex.Message}");
+                }
+            }
+
+            // Sort by submission date (newest first) and take top 15
+            pendingSubmissions = allPendingSubmissions
+                .OrderByDescending(s => s.SubmittedAt)
+                .Take(15)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження даних: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetRoleClass(string role)
+    {
+        return role switch
+        {
+            "лектор" => "role-lecturer",
+            "практик" => "role-practitioner",
+            "асистент лектора" => "role-assistant",
+            _ => "role-default"
+        };
+    }
+
+    private string GetDisciplineName(int classId)
+    {
+        if (classToDisciplineMap.TryGetValue(classId, out var disciplineId))
+        {
+            if (disciplineNames.TryGetValue(disciplineId, out var disciplineName))
+            {
+                return disciplineName;
+            }
+        }
+        return string.Empty;
+    }
+}
+

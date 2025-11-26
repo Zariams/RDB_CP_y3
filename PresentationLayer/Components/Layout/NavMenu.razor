@@ -78,11 +78,6 @@
                             <i class="fas fa-inbox"></i> <span>Черга відправлень</span>
                         </NavLink>
                     </div>
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="teacher/convert-marks">
-                            <i class="fas fa-exchange-alt"></i> <span>Конвертація оцінок</span>
-                        </NavLink>
-                    </div>
                 </div>
             </AuthorizeView>
 
@@ -90,6 +85,11 @@
             <AuthorizeView Roles="Admin">
                 <div class="nav-section">
                     <div class="nav-section-header">Адміністратор</div>
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="admin">
+                            <i class="fas fa-tachometer-alt"></i> <span>Панель</span>
+                        </NavLink>
+                    </div>
                     <div class="nav-item px-3">
                         <NavLink class="nav-link" href="admin/organization">
                             <i class="fas fa-sitemap"></i> <span>Організація</span>

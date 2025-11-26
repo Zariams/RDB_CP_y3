@@ -1,0 +1,1085 @@
+@page "/teacher/discipline/{DisciplineId:int}"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>@(disciplineStructure?.Header.DisciplineName ?? "Дисципліна") - Система управління навчальним процесом</PageTitle>
+
+<div class="discipline-content-page">
+    <div class="page-header">
+        <a href="/teacher/disciplines" class="back-link">← Назад до дисциплін</a>
+        <div class="header-actions">
+            <a href="/teacher/discipline/@DisciplineId/dashboard" class="btn btn-secondary">Панель дисципліни</a>
+            <a href="/teacher/submissions?disciplineId=@DisciplineId" class="btn btn-secondary">Черга подань</a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+            <button class="btn btn-secondary" @onclick="() => errorMessage = null">Закрити</button>
+        </div>
+    }
+    else if (successMessage != null)
+    {
+        <div class="success-container">
+            <p class="success-message">@successMessage</p>
+            <button class="btn btn-secondary" @onclick="() => successMessage = null">Закрити</button>
+        </div>
+    }
+    else if (disciplineStructure is not null)
+    {
+        <!-- Discipline Header -->
+        <div class="discipline-header-card">
+            <h1>@disciplineStructure.Header.DisciplineName</h1>
+        </div>
+
+        <!-- Topics Tree Manager -->
+        <div class="topics-container">
+            <div class="topics-header">
+                <h2>Теми та заняття</h2>
+                <button class="btn btn-primary" @onclick="ShowCreateTopicModal">
+                    <i class="fas fa-plus"></i> Додати тему
+                </button>
+            </div>
+
+            @if (disciplineStructure.Topics.Any())
+            {
+                @foreach (var topic in disciplineStructure.Topics.OrderBy(t => t.Order))
+                {
+                    <div class="topic-section">
+                        <div class="topic-header" @onclick="() => ToggleTopic(topic.TopicId)">
+                            <div class="topic-info">
+                                <h3>@topic.TopicName</h3>
+                                <span class="topic-order">Порядок: @topic.Order</span>
+                                <span class="class-count">@topic.Classes.Count заняття</span>
+                            </div>
+                            <div class="topic-actions">
+                                <button class="btn-icon" @onclick="() => ShowEditTopicModal(topic)" @onclick:stopPropagation="true" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-danger" @onclick="() => ShowDeleteTopicConfirmation(topic)" @onclick:stopPropagation="true" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                <button class="btn-icon" @onclick="() => ShowCreateClassModal(topic.TopicId)" @onclick:stopPropagation="true" title="Додати заняття">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                                <i class="fas @(expandedTopics.Contains(topic.TopicId) ? "fa-chevron-up" : "fa-chevron-down")"></i>
+                            </div>
+                        </div>
+                        @if (expandedTopics.Contains(topic.TopicId))
+                        {
+                            <div class="topic-content">
+                                @if (topic.Classes.Any())
+                                {
+                                    @foreach (var classItem in topic.Classes)
+                                    {
+                                        <div class="class-card">
+                                            <div class="class-header">
+                                                <div class="class-info">
+                                                    <h4>@classItem.ClassName</h4>
+                                                    <span class="max-mark">Макс. бал: @classItem.MaxMark</span>
+                                                </div>
+                                                <div class="class-actions">
+                                                    <button class="btn btn-sm btn-secondary" @onclick="() => ShowEditClassModal(classItem)">
+                                                        Редагувати
+                                                    </button>
+                                                    <button class="btn btn-sm btn-danger" @onclick="() => ShowDeleteClassConfirmation(classItem)">
+                                                        Видалити
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <!-- Resources Section -->
+                                            <div class="resources-section">
+                                                <div class="resources-header">
+                                                    <h5>Прикріплені файли та матеріали</h5>
+                                                    <div class="resource-actions">
+                                                        <button class="btn btn-sm btn-primary" @onclick="() => ShowAddFileResourceModal(classItem.ClassId)">
+                                                            <i class="fas fa-file"></i> Додати файл
+                                                        </button>
+                                                        <button class="btn btn-sm btn-primary" @onclick="() => ShowAddLinkResourceModal(classItem.ClassId)">
+                                                            <i class="fas fa-link"></i> Додати посилання
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                @if (classItem.Resources.Any())
+                                                {
+                                                    <div class="resources-list">
+                                                        @foreach (var resource in classItem.Resources)
+                                                        {
+                                                            <div class="resource-item">
+                                                                @if (!string.IsNullOrEmpty(resource.Url))
+                                                                {
+                                                                    <i class="fas fa-link"></i>
+                                                                    <a href="@resource.Url" target="_blank" class="resource-name">@resource.FileName</a>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <i class="fas fa-file"></i>
+                                                                    <span class="resource-name">@resource.FileName</span>
+                                                                    @if (!string.IsNullOrEmpty(resource.FilePath))
+                                                                    {
+                                                                        <a href="/api/classresources/@resource.ResourceId/download" class="btn btn-sm btn-primary" download="@resource.FileName">
+                                                                            <i class="fas fa-download"></i> Завантажити
+                                                                        </a>
+                                                                    }
+                                                                }
+                                                                <button class="btn-icon btn-danger btn-sm" @onclick="() => ShowDeleteResourceConfirmation(resource.ResourceId)">
+                                                                    <i class="fas fa-trash"></i>
+                                                                </button>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <p class="empty-resources">Немає прикріплених матеріалів</p>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="empty-classes">Немає занять у цій темі</p>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>Немає тем. Додайте першу тему для початку.</p>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Create Topic Modal -->
+@if (showCreateTopicModal)
+{
+    <div class="modal-overlay" @onclick="CloseCreateTopicModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Додати тему</h3>
+                <button class="btn-icon" @onclick="CloseCreateTopicModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва теми *</label>
+                    <input type="text" class="form-control" @bind="newTopicName" />
+                    @if (!string.IsNullOrEmpty(topicValidationError))
+                    {
+                        <span class="validation-error">@topicValidationError</span>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Порядок *</label>
+                    <input type="number" class="form-control" @bind="newTopicOrder" min="1" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseCreateTopicModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="CreateTopic">Створити</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Edit Topic Modal -->
+@if (showEditTopicModal && editingTopic != null)
+{
+    <div class="modal-overlay" @onclick="CloseEditTopicModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Редагувати тему</h3>
+                <button class="btn-icon" @onclick="CloseEditTopicModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва теми *</label>
+                    <input type="text" class="form-control" @bind="editingTopicName" />
+                    @if (!string.IsNullOrEmpty(topicValidationError))
+                    {
+                        <span class="validation-error">@topicValidationError</span>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Порядок *</label>
+                    <input type="number" class="form-control" @bind="editingTopicOrder" min="1" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseEditTopicModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="UpdateTopic">Зберегти</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Create Class Modal -->
+@if (showCreateClassModal)
+{
+    <div class="modal-overlay" @onclick="CloseCreateClassModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Додати заняття</h3>
+                <button class="btn-icon" @onclick="CloseCreateClassModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва заняття *</label>
+                    <input type="text" class="form-control" @bind="newClassName" />
+                    @if (!string.IsNullOrEmpty(classValidationError))
+                    {
+                        <span class="validation-error">@classValidationError</span>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Тип заняття *</label>
+                    <select class="form-control" @bind="newClassType">
+                        <option value="">Виберіть тип</option>
+                        <option value="лекція">Лекція</option>
+                        <option value="практика">Практика</option>
+                        <option value="семінар">Семінар</option>
+                        <option value="тест">Тест</option>
+                        <option value="мкр">МКР</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Максимальний бал *</label>
+                    <input type="number" class="form-control" @bind="newClassMaxMark" min="1" max="100" />
+                </div>
+                <div class="form-group">
+                    <label>Термін здачі</label>
+                    <input type="date" class="form-control" @bind="newClassDueDate" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseCreateClassModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="CreateClass">Створити</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Edit Class Modal -->
+@if (showEditClassModal && editingClass != null)
+{
+    <div class="modal-overlay" @onclick="CloseEditClassModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Редагувати заняття</h3>
+                <button class="btn-icon" @onclick="CloseEditClassModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва заняття *</label>
+                    <input type="text" class="form-control" @bind="editingClassName" />
+                    @if (!string.IsNullOrEmpty(classValidationError))
+                    {
+                        <span class="validation-error">@classValidationError</span>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Тип заняття *</label>
+                    <select class="form-control" @bind="editingClassType">
+                        <option value="лекція">Лекція</option>
+                        <option value="практика">Практика</option>
+                        <option value="семінар">Семінар</option>
+                        <option value="тест">Тест</option>
+                        <option value="мкр">МКР</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Максимальний бал *</label>
+                    <input type="number" class="form-control" @bind="editingClassMaxMark" min="1" max="100" />
+                </div>
+                <div class="form-group">
+                    <label>Термін здачі</label>
+                    <input type="date" class="form-control" @bind="editingClassDueDate" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseEditClassModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="UpdateClass">Зберегти</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Add File Resource Modal -->
+@if (showAddFileResourceModal)
+{
+    <div class="modal-overlay" @onclick="CloseAddFileResourceModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Додати файл</h3>
+                <button class="btn-icon" @onclick="CloseAddFileResourceModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва ресурсу *</label>
+                    <input type="text" class="form-control" @bind="newResourceDisplayName" />
+                </div>
+                <div class="form-group">
+                    <label>Файл *</label>
+                    <InputFile class="form-control" OnChange="OnFileSelected" />
+                    <small class="form-text">Максимальний розмір: 50 МБ</small>
+                    @if (selectedFile != null)
+                    {
+                        <div class="file-info">
+                            <span>@selectedFile.Name (@FormatFileSize(selectedFile.Size))</span>
+                        </div>
+                    }
+                </div>
+                @if (!string.IsNullOrEmpty(resourceValidationError))
+                {
+                    <div class="validation-error">@resourceValidationError</div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseAddFileResourceModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="AddFileResource" disabled="@(selectedFile == null)">Додати</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Add Link Resource Modal -->
+@if (showAddLinkResourceModal)
+{
+    <div class="modal-overlay" @onclick="CloseAddLinkResourceModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Додати посилання</h3>
+                <button class="btn-icon" @onclick="CloseAddLinkResourceModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Назва ресурсу *</label>
+                    <input type="text" class="form-control" @bind="newResourceDisplayName" />
+                </div>
+                <div class="form-group">
+                    <label>URL *</label>
+                    <input type="url" class="form-control" @bind="newResourceUrl" placeholder="https://example.com" />
+                </div>
+                @if (!string.IsNullOrEmpty(resourceValidationError))
+                {
+                    <div class="validation-error">@resourceValidationError</div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseAddLinkResourceModal">Скасувати</button>
+                <button class="btn btn-primary" @onclick="AddLinkResource">Додати</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Confirmation Dialogs -->
+@if (showDeleteTopicConfirmation && topicToDelete != null)
+{
+    <div class="modal-overlay" @onclick="CloseDeleteTopicConfirmation">
+        <div class="modal-content modal-small" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Підтвердження видалення</h3>
+            </div>
+            <div class="modal-body">
+                <p>Ви впевнені, що хочете видалити тему "@topicToDelete.TopicName"? Всі заняття в цій темі також будуть видалені.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseDeleteTopicConfirmation">Скасувати</button>
+                <button class="btn btn-danger" @onclick="DeleteTopic">Видалити</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDeleteClassConfirmation && classToDelete != null)
+{
+    <div class="modal-overlay" @onclick="CloseDeleteClassConfirmation">
+        <div class="modal-content modal-small" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Підтвердження видалення</h3>
+            </div>
+            <div class="modal-body">
+                <p>Ви впевнені, що хочете видалити заняття "@classToDelete.ClassName"? Всі подання та оцінки будуть видалені.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseDeleteClassConfirmation">Скасувати</button>
+                <button class="btn btn-danger" @onclick="DeleteClass">Видалити</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDeleteResourceConfirmation && resourceIdToDelete.HasValue)
+{
+    <div class="modal-overlay" @onclick="CloseDeleteResourceConfirmation">
+        <div class="modal-content modal-small" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Підтвердження видалення</h3>
+            </div>
+            <div class="modal-body">
+                <p>Ви впевнені, що хочете видалити цей ресурс?</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseDeleteResourceConfirmation">Скасувати</button>
+                <button class="btn btn-danger" @onclick="DeleteResource">Видалити</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int DisciplineId { get; set; }
+    [Inject] private ITeacherDisciplineContentAuthoringAppService ContentService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
+
+    private ApplicationLayer.DTOs.Public.Teacher.DisciplineStructureDto? disciplineStructure;
+    private HashSet<int> expandedTopics = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string? successMessage;
+
+    // Topic management
+    private bool showCreateTopicModal = false;
+    private bool showEditTopicModal = false;
+    private ApplicationLayer.DTOs.Public.Teacher.TopicNodeDto? editingTopic;
+    private string newTopicName = string.Empty;
+    private int newTopicOrder = 1;
+    private string editingTopicName = string.Empty;
+    private int editingTopicOrder = 1;
+    private string topicValidationError = string.Empty;
+    private bool showDeleteTopicConfirmation = false;
+    private ApplicationLayer.DTOs.Public.Teacher.TopicNodeDto? topicToDelete;
+
+    // Class management
+    private bool showCreateClassModal = false;
+    private bool showEditClassModal = false;
+    private ApplicationLayer.DTOs.Public.Teacher.ClassNodeDto? editingClass;
+    private int? creatingClassTopicId;
+    private string newClassName = string.Empty;
+    private string newClassType = string.Empty;
+    private int newClassMaxMark = 10;
+    private DateTime? newClassDueDate;
+    private string editingClassName = string.Empty;
+    private string editingClassType = string.Empty;
+    private int editingClassMaxMark = 10;
+    private DateTime? editingClassDueDate;
+    private string classValidationError = string.Empty;
+    private bool showDeleteClassConfirmation = false;
+    private ApplicationLayer.DTOs.Public.Teacher.ClassNodeDto? classToDelete;
+
+    // Resource management
+    private bool showAddFileResourceModal = false;
+    private bool showAddLinkResourceModal = false;
+    private int? addingResourceClassId;
+    private string newResourceDisplayName = string.Empty;
+    private string newResourceUrl = string.Empty;
+    private IBrowserFile? selectedFile;
+    private string resourceValidationError = string.Empty;
+    private bool showDeleteResourceConfirmation = false;
+    private int? resourceIdToDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplineStructure();
+    }
+
+    private async Task LoadDisciplineStructure()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            // Check if user is in Teacher role
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Ваш обліковий запис не пов'язаний з записом викладача. Зверніться до адміністратора для налаштування облікового запису.";
+                return;
+            }
+
+            disciplineStructure = await ContentService.GetDisciplineStructureAsync(teacherId, DisciplineId, CancellationToken.None);
+            
+            // Expand first topic by default
+            if (disciplineStructure.Topics.Any())
+            {
+                expandedTopics.Add(disciplineStructure.Topics.First().TopicId);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження структури дисципліни: " + ex.Message;
+            successMessage = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleTopic(int topicId)
+    {
+        if (expandedTopics.Contains(topicId))
+        {
+            expandedTopics.Remove(topicId);
+        }
+        else
+        {
+            expandedTopics.Add(topicId);
+        }
+    }
+
+    // Topic Management
+    private void ShowCreateTopicModal()
+    {
+        newTopicName = string.Empty;
+        newTopicOrder = disciplineStructure?.Topics.Any() == true 
+            ? disciplineStructure.Topics.Max(t => t.Order) + 1 
+            : 1;
+        topicValidationError = string.Empty;
+        showCreateTopicModal = true;
+    }
+
+    private void CloseCreateTopicModal()
+    {
+        showCreateTopicModal = false;
+        newTopicName = string.Empty;
+        topicValidationError = string.Empty;
+    }
+
+    private async Task CreateTopic()
+    {
+        topicValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(newTopicName))
+        {
+            topicValidationError = "Назва теми обов'язкова";
+            return;
+        }
+
+        if (newTopicOrder < 1)
+        {
+            topicValidationError = "Порядок повинен бути додатнім числом";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            var cmd = new ApplicationLayer.DTOs.Public.Teacher.CreateTopicCommand
+            {
+                Name = newTopicName.Trim(),
+                Order = newTopicOrder
+            };
+
+            await ContentService.CreateTopicAsync(teacherId, DisciplineId, cmd, CancellationToken.None);
+            CloseCreateTopicModal();
+            successMessage = "Тему успішно створено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            topicValidationError = "Помилка створення теми: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowEditTopicModal(ApplicationLayer.DTOs.Public.Teacher.TopicNodeDto topic)
+    {
+        editingTopic = topic;
+        editingTopicName = topic.TopicName;
+        editingTopicOrder = topic.Order;
+        topicValidationError = string.Empty;
+        showEditTopicModal = true;
+    }
+
+    private void CloseEditTopicModal()
+    {
+        showEditTopicModal = false;
+        editingTopic = null;
+        topicValidationError = string.Empty;
+    }
+
+    private async Task UpdateTopic()
+    {
+        if (editingTopic == null) return;
+
+        topicValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(editingTopicName))
+        {
+            topicValidationError = "Назва теми обов'язкова";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            var cmd = new ApplicationLayer.DTOs.Public.Teacher.UpdateTopicCommand
+            {
+                Name = editingTopicName.Trim(),
+                Order = editingTopicOrder
+            };
+
+            await ContentService.UpdateTopicAsync(teacherId, DisciplineId, editingTopic.TopicId, cmd, CancellationToken.None);
+            CloseEditTopicModal();
+            successMessage = "Тему успішно оновлено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            topicValidationError = "Помилка оновлення теми: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowDeleteTopicConfirmation(ApplicationLayer.DTOs.Public.Teacher.TopicNodeDto topic)
+    {
+        topicToDelete = topic;
+        showDeleteTopicConfirmation = true;
+    }
+
+    private void CloseDeleteTopicConfirmation()
+    {
+        showDeleteTopicConfirmation = false;
+        topicToDelete = null;
+    }
+
+    private async Task DeleteTopic()
+    {
+        if (topicToDelete == null) return;
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            await ContentService.DeleteTopicAsync(teacherId, DisciplineId, topicToDelete.TopicId, CancellationToken.None);
+            CloseDeleteTopicConfirmation();
+            successMessage = "Тему успішно видалено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка видалення теми: " + ex.Message;
+            successMessage = null;
+            CloseDeleteTopicConfirmation();
+        }
+    }
+
+    // Class Management
+    private void ShowCreateClassModal(int topicId)
+    {
+        creatingClassTopicId = topicId;
+        newClassName = string.Empty;
+        newClassType = string.Empty;
+        newClassMaxMark = 10;
+        newClassDueDate = null;
+        classValidationError = string.Empty;
+        showCreateClassModal = true;
+    }
+
+    private void CloseCreateClassModal()
+    {
+        showCreateClassModal = false;
+        creatingClassTopicId = null;
+        classValidationError = string.Empty;
+    }
+
+    private async Task CreateClass()
+    {
+        if (!creatingClassTopicId.HasValue) return;
+
+        classValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(newClassName))
+        {
+            classValidationError = "Назва заняття обов'язкова";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(newClassType))
+        {
+            classValidationError = "Тип заняття обов'язковий";
+            return;
+        }
+
+        if (newClassMaxMark < 1 || newClassMaxMark > 100)
+        {
+            classValidationError = "Максимальний бал повинен бути від 1 до 100";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            var cmd = new ApplicationLayer.DTOs.Public.Teacher.CreateClassCommand
+            {
+                Name = newClassName.Trim(),
+                Type = newClassType,
+                MaxMark = newClassMaxMark,
+                DueDate = newClassDueDate
+            };
+
+            await ContentService.CreateClassAsync(teacherId, DisciplineId, creatingClassTopicId.Value, cmd, CancellationToken.None);
+            CloseCreateClassModal();
+            successMessage = "Заняття успішно створено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            classValidationError = "Помилка створення заняття: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowEditClassModal(ApplicationLayer.DTOs.Public.Teacher.ClassNodeDto classItem)
+    {
+        editingClass = classItem;
+        editingClassName = classItem.ClassName;
+        editingClassType = "лекція"; // Default - Type not in ClassNodeDto, would need to fetch separately or extend DTO
+        editingClassMaxMark = classItem.MaxMark;
+        editingClassDueDate = null; // DueDate not in ClassNodeDto, might need to fetch separately
+        classValidationError = string.Empty;
+        showEditClassModal = true;
+    }
+
+    private void CloseEditClassModal()
+    {
+        showEditClassModal = false;
+        editingClass = null;
+        classValidationError = string.Empty;
+    }
+
+    private async Task UpdateClass()
+    {
+        if (editingClass == null) return;
+
+        classValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(editingClassName))
+        {
+            classValidationError = "Назва заняття обов'язкова";
+            return;
+        }
+
+        if (editingClassMaxMark < 1 || editingClassMaxMark > 100)
+        {
+            classValidationError = "Максимальний бал повинен бути від 1 до 100";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            var cmd = new ApplicationLayer.DTOs.Public.Teacher.UpdateClassCommand
+            {
+                Name = editingClassName.Trim(),
+                Type = editingClassType,
+                MaxMark = editingClassMaxMark,
+                DueDate = editingClassDueDate
+            };
+
+            await ContentService.UpdateClassAsync(teacherId, DisciplineId, editingClass.ClassId, cmd, CancellationToken.None);
+            CloseEditClassModal();
+            successMessage = "Заняття успішно оновлено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            classValidationError = "Помилка оновлення заняття: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowDeleteClassConfirmation(ApplicationLayer.DTOs.Public.Teacher.ClassNodeDto classItem)
+    {
+        classToDelete = classItem;
+        showDeleteClassConfirmation = true;
+    }
+
+    private void CloseDeleteClassConfirmation()
+    {
+        showDeleteClassConfirmation = false;
+        classToDelete = null;
+    }
+
+    private async Task DeleteClass()
+    {
+        if (classToDelete == null) return;
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            await ContentService.DeleteClassAsync(teacherId, DisciplineId, classToDelete.ClassId, CancellationToken.None);
+            CloseDeleteClassConfirmation();
+            successMessage = "Заняття успішно видалено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка видалення заняття: " + ex.Message;
+            successMessage = null;
+            CloseDeleteClassConfirmation();
+        }
+    }
+
+    // Resource Management
+    private void ShowAddFileResourceModal(int classId)
+    {
+        addingResourceClassId = classId;
+        newResourceDisplayName = string.Empty;
+        selectedFile = null;
+        resourceValidationError = string.Empty;
+        showAddFileResourceModal = true;
+    }
+
+    private void CloseAddFileResourceModal()
+    {
+        showAddFileResourceModal = false;
+        addingResourceClassId = null;
+        newResourceDisplayName = string.Empty;
+        selectedFile = null;
+        resourceValidationError = string.Empty;
+    }
+
+    private void OnFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        StateHasChanged();
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "Б", "КБ", "МБ", "ГБ" };
+        double len = bytes;
+        int order = 0;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+
+    private async Task AddFileResource()
+    {
+        if (!addingResourceClassId.HasValue) return;
+
+        resourceValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(newResourceDisplayName))
+        {
+            resourceValidationError = "Назва ресурсу обов'язкова";
+            return;
+        }
+
+        if (selectedFile == null)
+        {
+            resourceValidationError = "Виберіть файл";
+            return;
+        }
+
+        // Check file size (50 MB limit)
+        const long maxFileSize = 50 * 1024 * 1024; // 50 MB
+        if (selectedFile.Size > maxFileSize)
+        {
+            resourceValidationError = "Розмір файлу не повинен перевищувати 50 МБ";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            using var stream = selectedFile.OpenReadStream(maxFileSize);
+            var fileUpload = new ApplicationLayer.DTOs.Student.FileUploadDto
+            {
+                FileName = selectedFile.Name,
+                ContentType = selectedFile.ContentType,
+                Content = stream,
+                SizeBytes = selectedFile.Size
+            };
+
+            await ContentService.AttachFileResourceAsync(
+                teacherId, 
+                DisciplineId, 
+                null, 
+                addingResourceClassId, 
+                newResourceDisplayName.Trim(), 
+                fileUpload, 
+                CancellationToken.None);
+
+            CloseAddFileResourceModal();
+            successMessage = "Файл успішно додано";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            resourceValidationError = "Помилка додавання файлу: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowAddLinkResourceModal(int classId)
+    {
+        addingResourceClassId = classId;
+        newResourceDisplayName = string.Empty;
+        newResourceUrl = string.Empty;
+        resourceValidationError = string.Empty;
+        showAddLinkResourceModal = true;
+    }
+
+    private void CloseAddLinkResourceModal()
+    {
+        showAddLinkResourceModal = false;
+        addingResourceClassId = null;
+        newResourceDisplayName = string.Empty;
+        newResourceUrl = string.Empty;
+        resourceValidationError = string.Empty;
+    }
+
+    private async Task AddLinkResource()
+    {
+        if (!addingResourceClassId.HasValue) return;
+
+        resourceValidationError = string.Empty;
+        if (string.IsNullOrWhiteSpace(newResourceDisplayName))
+        {
+            resourceValidationError = "Назва ресурсу обов'язкова";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(newResourceUrl) || !Uri.TryCreate(newResourceUrl, UriKind.Absolute, out _))
+        {
+            resourceValidationError = "Введіть коректний URL";
+            return;
+        }
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            await ContentService.AttachLinkResourceAsync(
+                teacherId, 
+                DisciplineId, 
+                null, 
+                addingResourceClassId, 
+                newResourceDisplayName.Trim(), 
+                newResourceUrl.Trim(), 
+                CancellationToken.None);
+
+            CloseAddLinkResourceModal();
+            successMessage = "Посилання успішно додано";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            resourceValidationError = "Помилка додавання посилання: " + ex.Message;
+            successMessage = null;
+        }
+    }
+
+    private void ShowDeleteResourceConfirmation(int resourceId)
+    {
+        resourceIdToDelete = resourceId;
+        showDeleteResourceConfirmation = true;
+    }
+
+    private void CloseDeleteResourceConfirmation()
+    {
+        showDeleteResourceConfirmation = false;
+        resourceIdToDelete = null;
+    }
+
+    private async Task DeleteResource()
+    {
+        if (!resourceIdToDelete.HasValue) return;
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherId = int.Parse(user.FindFirst("TeacherId")!.Value);
+
+            await ContentService.RemoveResourceAsync(teacherId, DisciplineId, resourceIdToDelete.Value, CancellationToken.None);
+            CloseDeleteResourceConfirmation();
+            successMessage = "Ресурс успішно видалено";
+            await LoadDisciplineStructure();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка видалення ресурсу: " + ex.Message;
+            successMessage = null;
+            CloseDeleteResourceConfirmation();
+        }
+    }
+
+    private async Task DownloadResource(string filePath, string fileName, int resourceId)
+    {
+        try
+        {
+            var downloadUrl = $"/api/classresources/{resourceId}/download";
+            await JSRuntime.InvokeVoidAsync("downloadFileFromUrl", downloadUrl, fileName);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження файлу: {ex.Message}";
+        }
+    }
+
+    // Helper methods
+
+}
+

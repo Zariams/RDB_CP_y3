@@ -1,0 +1,247 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using DomainLayer.ValueObjects
+
+<div class="teacher-occupation-editor">
+    <div class="section-header">
+        <h3>Управління посадами викладачів</h3>
+        <button class="btn btn-primary btn-sm" @onclick="ShowAssignForm">
+            <i class="fas fa-plus"></i> Призначити посаду
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <p>Завантаження...</p>
+    }
+    else if (occupations != null && occupations.Count > 0)
+    {
+        <div class="occupations-list">
+            <table class="occupations-table">
+                <thead>
+                    <tr>
+                        <th>Викладач</th>
+                        <th>Посада</th>
+                        <th>Дата початку</th>
+                        <th>Дата закінчення</th>
+                        <th>Дії</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var occ in occupations)
+                    {
+                        <tr>
+                            <td>@occ.TeacherName</td>
+                            <td>@occ.OccupationType</td>
+                            <td>@(occ.StartDate?.ToString("dd.MM.yyyy") ?? "-")</td>
+                            <td>@(occ.EndDate?.ToString("dd.MM.yyyy") ?? "Поточна")</td>
+                            <td>
+                                <button class="btn-icon btn-edit" @onclick="() => ShowEditForm(occ)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                @if (occ.EndDate == null)
+                                {
+                                    <button class="btn-icon btn-close" @onclick="() => ShowCloseForm(occ)" title="Закрити посаду">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <p class="empty-message">Немає призначених посад для цієї організаційної одиниці</p>
+    }
+
+    @if (showAssignForm)
+    {
+        <TeacherOccupationForm Mode="TeacherOccupationForm.FormMode.Assign" 
+                               OrganizationId="@OrganizationId"
+                               OnSave="@HandleAssignOccupation" 
+                               OnCancel="HandleCancelForm" />
+    }
+
+    @if (showEditForm && editingOccupation != null)
+    {
+        <TeacherOccupationForm Mode="TeacherOccupationForm.FormMode.Edit" 
+                               OrganizationId="@OrganizationId"
+                               TeacherId="@editingOccupation.TeacherId"
+                               CurrentOccupationType="@editingOccupation.OccupationType"
+                               CurrentStartDate="@editingOccupation.StartDate"
+                               CurrentEndDate="@editingOccupation.EndDate"
+                               OnUpdate="@HandleUpdateOccupation" 
+                               OnCancel="HandleCancelForm" />
+    }
+
+    @if (showCloseForm && closingOccupation != null)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelForm">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Закрити посаду</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете закрити посаду для викладача <strong>@closingOccupation.TeacherName</strong>?</p>
+                    <div class="form-group">
+                        <label>Дата закриття:</label>
+                        <input type="date" @bind="closeDate" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmClose">Закрити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelForm">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public int OrganizationId { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    [Inject] private IAdminOrganizationService AdminOrganizationService { get; set; } = null!;
+    [Inject] private DomainLayer.Interfaces.Services.ITeacherOrganizationService TeacherOrganizationService { get; set; } = null!;
+
+    private List<OccupationDisplayDto>? occupations;
+    private bool isLoading = false;
+    private bool showAssignForm = false;
+    private bool showEditForm = false;
+    private bool showCloseForm = false;
+    private OccupationDisplayDto? editingOccupation;
+    private OccupationDisplayDto? closingOccupation;
+    private DateTime closeDate = DateTime.Today;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadOccupations();
+    }
+
+    private async Task LoadOccupations()
+    {
+        isLoading = true;
+        try
+        {
+            var query = new DomainLayer.ValueObjects.OrganizationTeacherQuery(OrganizationId, false, null);
+            var summaries = await TeacherOrganizationService.GetTeachersByOrganizationAsync(query);
+
+            occupations = summaries.Select(s => new OccupationDisplayDto
+            {
+                TeacherId = s.TeacherId,
+                TeacherName = s.TeacherName,
+                OccupationType = s.OccupationType.Value,
+                StartDate = s.StartDate,
+                EndDate = s.EndDate
+            }).ToList();
+        }
+        catch (Exception)
+        {
+            occupations = new List<OccupationDisplayDto>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAssignForm()
+    {
+        showAssignForm = true;
+    }
+
+    private void ShowEditForm(OccupationDisplayDto occ)
+    {
+        editingOccupation = occ;
+        showEditForm = true;
+    }
+
+    private void ShowCloseForm(OccupationDisplayDto occ)
+    {
+        closingOccupation = occ;
+        closeDate = DateTime.Today;
+        showCloseForm = true;
+    }
+
+    private async Task HandleAssignOccupation(AssignTeacherOccupationCommand command)
+    {
+        try
+        {
+            await AdminOrganizationService.AssignTeacherOccupationAsync(command);
+            showAssignForm = false;
+            await LoadOccupations();
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could show toast notification
+        }
+    }
+
+    private async Task HandleUpdateOccupation(UpdateTeacherOccupationCommand command)
+    {
+        try
+        {
+            await AdminOrganizationService.UpdateTeacherOccupationAsync(command);
+            showEditForm = false;
+            editingOccupation = null;
+            await LoadOccupations();
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could show toast notification
+        }
+    }
+
+    private async Task ConfirmClose()
+    {
+        if (closingOccupation != null)
+        {
+            try
+            {
+                await AdminOrganizationService.CloseTeacherOccupationAsync(
+                    closingOccupation.TeacherId, 
+                    OrganizationId, 
+                    closeDate.ToUniversalTime());
+                showCloseForm = false;
+                closingOccupation = null;
+                await LoadOccupations();
+                if (OnRefresh.HasDelegate)
+                    await OnRefresh.InvokeAsync();
+            }
+            catch (Exception ex)
+            {
+                // Handle error
+            }
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showAssignForm = false;
+        showEditForm = false;
+        showCloseForm = false;
+        editingOccupation = null;
+        closingOccupation = null;
+    }
+
+    private class OccupationDisplayDto
+    {
+        public int TeacherId { get; set; }
+        public string TeacherName { get; set; } = string.Empty;
+        public string OccupationType { get; set; } = string.Empty;
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+    }
+
+}
+

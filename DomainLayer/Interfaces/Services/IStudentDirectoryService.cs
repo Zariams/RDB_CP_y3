@@ -24,6 +24,10 @@ public interface IStudentDirectoryService
     Task<IReadOnlyList<StudentDirectoryEntry>> SearchAsync(
         string searchTerm,
         CancellationToken cancellationToken = default);
+    
+    Task<IReadOnlyList<StudentDirectoryEntry>> ListByDisciplineAsync(
+        int disciplineId,
+        CancellationToken cancellationToken = default);
 }
 
 

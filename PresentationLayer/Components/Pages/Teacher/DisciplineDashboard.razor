@@ -1,0 +1,463 @@
+@page "/teacher/discipline/{DisciplineId:int}/dashboard"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>@(dashboardData?.Header.DisciplineName ?? "Панель дисципліни") - Система управління навчальним процесом</PageTitle>
+
+<div class="discipline-dashboard-page">
+    <div class="page-header">
+        <a href="/teacher/discipline/@DisciplineId" class="back-link">← Назад до дисципліни</a>
+        <div class="header-actions">
+            <a href="/teacher/discipline/@DisciplineId" class="btn btn-secondary">Управління контентом</a>
+            <a href="/teacher/submissions?disciplineId=@DisciplineId" class="btn btn-secondary">Черга подань</a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+            <button class="btn btn-secondary" @onclick="() => errorMessage = null">Закрити</button>
+        </div>
+    }
+    else if (dashboardData is not null)
+    {
+        <!-- Discipline Header -->
+        <div class="discipline-header-card">
+            <h1>@dashboardData.Header.DisciplineName</h1>
+            @if (!string.IsNullOrEmpty(dashboardData.Header.SemesterName))
+            {
+                <p class="semester-name">@dashboardData.Header.SemesterName</p>
+            }
+        </div>
+
+     
+
+        <!-- Statistics Summary -->
+        @if (dashboardData.Completion.Any())
+        {
+            <div class="statistics-summary">
+                <div class="stat-card">
+                    <div class="stat-value">@dashboardData.Completion.Count</div>
+                    <div class="stat-label">Всього студентів</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">@GetAverageCompletionRate()%</div>
+                    <div class="stat-label">Середній прогрес</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">@GetAverageMark()</div>
+                    <div class="stat-label">Середня оцінка</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">@dashboardData.Pending.Count</div>
+                    <div class="stat-label">Очікують оцінки</div>
+                </div>
+            </div>
+        }
+
+        <div class="dashboard-content">
+            <!-- Pending Submissions Card -->
+            <div class="card pending-submissions-card">
+                <div class="card-header">
+                    <h2>Очікують оцінки</h2>
+                </div>
+                <div class="card-body">
+                    @if (dashboardData.Pending.Any())
+                    {
+                        <div class="submissions-list">
+                            @foreach (var submission in dashboardData.Pending.Take(15))
+                            {
+                                <div class="submission-item">
+                                    <div class="submission-info">
+                                        <div class="submission-student">
+                                            <strong>@submission.StudentName</strong>
+                                        </div>
+                                        <div class="submission-class">
+                                            @submission.ClassName
+                                        </div>
+                                        <div class="submission-date">
+                                            @submission.SubmittedAt.ToString("dd.MM.yyyy HH:mm")
+                                        </div>
+                                    </div>
+                                    <div class="submission-actions">
+                                        <span class="status-badge status-awaiting">@submission.Status</span>
+                                        <a href="/teacher/submission/@submission.SubmissionId" 
+                                           class="btn btn-sm btn-primary">
+                                            Переглянути
+                                        </a>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (dashboardData.Pending.Count > 15)
+                        {
+                            <div class="card-footer">
+                                <a href="/teacher/submissions?disciplineId=@DisciplineId&status=AwaitingGrade" 
+                                   class="btn btn-secondary">
+                                    Переглянути всі подання (@dashboardData.Pending.Count)
+                                </a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="card-footer">
+                                <a href="/teacher/submissions?disciplineId=@DisciplineId&status=AwaitingGrade" 
+                                   class="btn btn-secondary">
+                                    Переглянути всі подання
+                                </a>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>Немає подань, що очікують оцінки</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Class Statistics -->
+            @if (dashboardData.ClassStatistics.Any())
+            {
+                <div class="card class-statistics-card">
+                    <div class="card-header">
+                        <h2>Статистика за заняттями</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="statistics-table">
+                                <thead>
+                                    <tr>
+                                        <th>Тема</th>
+                                        <th>Заняття</th>
+                                        <th>Всього подань</th>
+                                        <th>Всього оцінок</th>
+                                        <th>Очікують оцінки</th>
+                                        <th>Дії</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var @class in dashboardData.ClassStatistics)
+                                    {
+                                        <tr>
+                                            <td>@(@class.TopicName)</td>
+                                            <td>@(@class.ClassName)</td>
+                                            <td>@(@class.TotalSubmissions)</td>
+                                            <td>@(@class.TotalMarks)</td>
+                                            <td>
+                                                @if (@class.SubmissionsAwaitingGrading > 0)
+                                                {
+                                                    <span class="badge badge-warning">@(@class.SubmissionsAwaitingGrading)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>0</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <a href="/teacher/discipline/@DisciplineId/class/@(@class.ClassId)/grade" 
+                                                   class="btn btn-sm btn-primary">
+                                                    Оцінити студентів
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            <!-- Filter Panel -->
+            <div class="filter-panel">
+                <div class="filter-group">
+                    <label>Семестр:</label>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="semesterFilter" value="true" checked="@onlyCurrentSemester"
+                                   @onchange="OnSemesterFilterChanged" />
+                            <span>Поточний семестр</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="semesterFilter" value="false" checked="@(!onlyCurrentSemester)"
+                                   @onchange="OnSemesterFilterChanged" />
+                            <span>Всі семестри</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label>Пошук студента:</label>
+                    <input type="text" class="form-control" placeholder="Введіть ім'я студента..."
+                           value="@searchQuery" @oninput="OnSearchChanged" />
+                </div>
+            </div>
+            <!-- Student Completion Table -->
+            <div class="card completion-table-card">
+                <div class="card-header">
+                    <h2>Прогрес студентів</h2>
+                </div>
+                <div class="card-body">
+                    @if (filteredCompletion.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="completion-table">
+                                <thead>
+                                    <tr>
+                                        <th>
+                                            <button class="sort-button" @onclick="@(() => SortBy("name"))">
+                                                Студент
+                                                @if (sortColumn == "name")
+                                                {
+                                                    <i class="fas fa-sort-@(sortAscending ? "up" : "down")"></i>
+                                                }
+                                            </button>
+                                        </th>
+                                        <th>
+                                            <button class="sort-button" @onclick="@(() => SortBy("completion"))">
+                                                Завершено
+                                                @if (sortColumn == "completion")
+                                                {
+                                                    <i class="fas fa-sort-@(sortAscending ? "up" : "down")"></i>
+                                                }
+                                            </button>
+                                        </th>
+                                        <th>Прогрес</th>
+                                        <th>
+                                            <button class="sort-button" @onclick="@(() => SortBy("mark"))">
+                                                Остання оцінка
+                                                @if (sortColumn == "mark")
+                                                {
+                                                    <i class="fas fa-sort-@(sortAscending ? "up" : "down")"></i>
+                                                }
+                                            </button>
+                                        </th>
+                                        <th>Дії</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var student in filteredCompletion)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <a href="/teacher/submissions?disciplineId=@DisciplineId&studentId=@student.StudentId" 
+                                                   class="student-link">
+                                                    @student.StudentName
+                                                </a>
+                                            </td>
+                                            <td>@student.CompletedClasses / @student.TotalClasses</td>
+                                            <td>
+                                                <div class="progress-bar-container">
+                                                    <div class="progress-bar" 
+                                                         style="width: @GetCompletionPercentage(student)%"></div>
+                                                    <span class="progress-text">@GetCompletionPercentage(student)%</span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                @if (student.OverallMarkHundred.HasValue)
+                                                {
+                                                    <span class="mark-badge mark-@GetMarkLevel(student.OverallMarkHundred.Value)">
+                                                        @(student.OverallMarkHundred.Value)
+                                                    </span>
+                                                }
+                                                else if (student.LatestMarkHundred.HasValue)
+                                                {
+                                                    <span class="mark-badge mark-@GetMarkLevel(student.LatestMarkHundred.Value)">
+                                                        @(student.LatestMarkHundred.Value)
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="mark-badge mark-none">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <a href="/teacher/submissions?disciplineId=@DisciplineId&studentId=@student.StudentId" 
+                                                   class="btn btn-sm btn-primary">
+                                                    Переглянути подання
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>Немає студентів</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int DisciplineId { get; set; }
+    [Inject] private ITeacherDisciplineDashboardAppService DashboardService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private TeacherDisciplineDashboardDto? dashboardData;
+    private IReadOnlyList<StudentCompletionRowDto> filteredCompletion = Array.Empty<StudentCompletionRowDto>();
+    private bool isLoading = true;
+    private bool onlyCurrentSemester = true;
+    private string searchQuery = string.Empty;
+    private string? errorMessage;
+    private string sortColumn = "name";
+    private bool sortAscending = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            // Check if user is in Teacher role
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Ваш обліковий запис не пов'язаний з записом викладача. Зверніться до адміністратора для налаштування облікового запису.";
+                return;
+            }
+
+            dashboardData = await DashboardService.GetDashboardAsync(teacherId, DisciplineId, onlyCurrentSemester, CancellationToken.None);
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження даних панелі: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OnSemesterFilterChanged(ChangeEventArgs e)
+    {
+        if (bool.TryParse(e.Value?.ToString(), out var value))
+        {
+            onlyCurrentSemester = value;
+            _ = LoadDashboardData();
+        }
+    }
+
+    private void OnSearchChanged(ChangeEventArgs e)
+    {
+        searchQuery = e.Value?.ToString() ?? string.Empty;
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        if (dashboardData == null)
+        {
+            filteredCompletion = Array.Empty<StudentCompletionRowDto>();
+            return;
+        }
+
+        var filtered = dashboardData.Completion.AsEnumerable();
+
+        // Apply search filter
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            var query = searchQuery.ToLowerInvariant();
+            filtered = filtered.Where(s => s.StudentName.ToLowerInvariant().Contains(query));
+        }
+
+        // Apply sorting
+        filtered = sortColumn switch
+        {
+            "name" => sortAscending 
+                ? filtered.OrderBy(s => s.StudentName)
+                : filtered.OrderByDescending(s => s.StudentName),
+            "completion" => sortAscending
+                ? filtered.OrderBy(s => GetCompletionPercentage(s))
+                : filtered.OrderByDescending(s => GetCompletionPercentage(s)),
+            "mark" => sortAscending
+                ? filtered.OrderBy(s => s.LatestMarkHundred ?? 0)
+                : filtered.OrderByDescending(s => s.LatestMarkHundred ?? 0),
+            _ => filtered.OrderBy(s => s.StudentName)
+        };
+
+        filteredCompletion = filtered.ToList();
+    }
+
+    private void SortBy(string column)
+    {
+        if (sortColumn == column)
+        {
+            sortAscending = !sortAscending;
+        }
+        else
+        {
+            sortColumn = column;
+            sortAscending = true;
+        }
+        ApplyFilters();
+    }
+
+    private int GetCompletionPercentage(StudentCompletionRowDto student)
+    {
+        if (student.TotalClasses == 0) return 0;
+        return (int)Math.Round((double)student.CompletedClasses / student.TotalClasses * 100);
+    }
+
+    private int GetAverageCompletionRate()
+    {
+        if (dashboardData == null || !dashboardData.Completion.Any()) return 0;
+        var total = dashboardData.Completion.Sum(s => GetCompletionPercentage(s));
+        return total / dashboardData.Completion.Count;
+    }
+
+    private string GetAverageMark()
+    {
+        if (dashboardData == null || !dashboardData.Completion.Any()) return "—";
+        var marks = dashboardData.Completion
+            .Where(s => s.OverallMarkHundred.HasValue)
+            .Select(s => s.OverallMarkHundred!.Value)
+            .ToList();
+        if (!marks.Any()) return "—";
+        var average = marks.Average();
+        return average.ToString("F2");
+    }
+
+    private string GetMarkLevel(int markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "excellent",
+            >= 75 => "good",
+            >= 60 => "satisfactory",
+            _ => "unsatisfactory"
+        };
+    }
+}
+

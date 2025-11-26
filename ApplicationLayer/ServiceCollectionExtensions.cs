@@ -51,6 +51,7 @@ namespace ApplicationLayer
 			services.AddScoped<ICurriculumPlanningService, CurriculumPlanningService>();
 			services.AddScoped<IStudentSubmissionService, StudentSubmissionService>();
 			services.AddScoped<IStudentAssessmentService, StudentAssessmentService>();
+			services.AddScoped<IStudentDirectoryService, StudentDirectoryService>();
 			services.AddScoped<IDisciplineContentService, DisciplineContentService>();
 			services.AddScoped<IDisciplineCatalogService, DisciplineCatalogService>();
 			services.AddScoped<IEnrollmentService, EnrollmentService>();

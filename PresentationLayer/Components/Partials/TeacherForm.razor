@@ -1,0 +1,129 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(TeacherId.HasValue ? "Редагувати викладача" : "Додати викладача")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="lastName">Прізвище <span class="required">*</span></label>
+                    <InputText id="lastName" @bind-Value="formModel.LastName" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.LastName)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="firstName">Ім'я <span class="required">*</span></label>
+                    <InputText id="firstName" @bind-Value="formModel.FirstName" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.FirstName)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="middleName">По батькові <span class="required">*</span></label>
+                    <InputText id="middleName" @bind-Value="formModel.MiddleName" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.MiddleName)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="phone">Телефон <span class="required">*</span></label>
+                    <InputText id="phone" @bind-Value="formModel.Phone" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Phone)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email <span class="required">*</span></label>
+                    <InputText id="email" type="email" @bind-Value="formModel.Email" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Email)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? TeacherId { get; set; }
+    [Parameter] public Func<CreateTeacherCommand?, UpdateTeacherCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminDirectoryService AdminDirectoryService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (TeacherId.HasValue)
+        {
+            var teacher = await AdminDirectoryService.GetTeacherByIdAsync(TeacherId.Value);
+            if (teacher != null)
+            {
+                formModel.FirstName = teacher.FirstName;
+                formModel.MiddleName = teacher.MiddleName;
+                formModel.LastName = teacher.LastName;
+                formModel.Phone = teacher.Phone;
+                formModel.Email = teacher.Email;
+            }
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null)
+        {
+            if (TeacherId.HasValue)
+            {
+                var command = new UpdateTeacherCommand(
+                    TeacherId.Value,
+                    formModel.FirstName,
+                    formModel.MiddleName,
+                    formModel.LastName,
+                    formModel.Phone,
+                    formModel.Email
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new CreateTeacherCommand(
+                    formModel.FirstName,
+                    formModel.MiddleName,
+                    formModel.LastName,
+                    formModel.Phone,
+                    formModel.Email
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string FirstName { get; set; } = string.Empty;
+        public string MiddleName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+    }
+}
+
+
+
+

@@ -93,8 +93,24 @@
                                 {
                                     <div class="mark-item @GetMarkClass(mark.MarkHundred)">
                                         <div class="mark-context">
-                                            <div class="mark-discipline">@mark.DisciplineName</div>
-                                            <div class="mark-class">@mark.ClassName</div>
+                                            @if (mark.DisciplineId.HasValue){
+                                                <a href="/student/discipline/@mark.DisciplineId" class="mark-discipline-link">
+                                                    <div class="mark-discipline">@mark.DisciplineName</div>
+                                                </a>
+                                            }
+                                            else{
+                                                <div class="mark-discipline">@mark.DisciplineName</div>
+                                            }
+                                            @if (mark.ClassId.HasValue && mark.DisciplineId.HasValue)
+                                            {
+                                                <a href="/student/discipline/@mark.DisciplineId/class/@mark.ClassId" class="mark-class-link">
+                                                    <div class="mark-class">@mark.ClassName</div>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <div class="mark-class">@mark.ClassName</div>
+                                            }
                                         </div>
                                         <div class="mark-value">
                                             <span class="mark-hundred">@mark.MarkHundred/@mark.MaxMark</span>

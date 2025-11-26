@@ -1,0 +1,104 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(TopicId.HasValue ? "Редагувати тему" : "Додати тему")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="name">Назва <span class="required">*</span></label>
+                    <InputText id="name" @bind-Value="formModel.Name" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Name)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="orderNumber">Порядковий номер <span class="required">*</span></label>
+                    <InputNumber id="orderNumber" @bind-Value="formModel.OrderNumber" class="form-control" min="1" />
+                    <ValidationMessage For="@(() => formModel.OrderNumber)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? TopicId { get; set; }
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public Func<CreateTopicCommand?, UpdateTopicCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (TopicId.HasValue)
+        {
+            var topic = await AdminCatalogService.GetTopicByIdAsync(TopicId.Value);
+            if (topic != null)
+            {
+                formModel.Name = topic.Name;
+                formModel.OrderNumber = topic.OrderNumber;
+            }
+        }
+        else
+        {
+            // Get next order number
+            var topics = await AdminCatalogService.GetTopicsByDisciplineAsync(DisciplineId);
+            formModel.OrderNumber = (byte)(topics.Any() ? topics.Max(t => t.OrderNumber) + 1 : 1);
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null)
+        {
+            if (TopicId.HasValue)
+            {
+                var command = new UpdateTopicCommand(
+                    TopicId.Value,
+                    formModel.Name,
+                    formModel.OrderNumber
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new CreateTopicCommand(
+                    DisciplineId,
+                    formModel.Name,
+                    formModel.OrderNumber
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; } = 1;
+    }
+}
+

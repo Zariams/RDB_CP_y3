@@ -637,18 +637,17 @@ public class DisciplineContentService : IDisciplineContentService
 
     private void EnsureClassNameIsUnique(int topicId, string name, ClassType classType, int? excludingClassId)
     {
+        // Load all classes for the topic first, then filter in memory
+        // This avoids EF Core translation issues with ToLower() and Value property
+        var allClasses = _classSessionRepository.Query(cls => cls.TopicId == topicId).ToList();
+        
         var loweredName = name.ToLowerInvariant();
-        var query = _classSessionRepository.Query(cls =>
-            cls.TopicId == topicId &&
-            cls.Name.ToLower() == loweredName &&
-            cls.ClassType.Value == classType.Value);
+        var matchingClass = allClasses.FirstOrDefault(cls =>
+            cls.Name.ToLowerInvariant() == loweredName &&
+            cls.ClassType.Value == classType.Value &&
+            (!excludingClassId.HasValue || cls.Id != excludingClassId.Value));
 
-        if (excludingClassId.HasValue)
-        {
-            query = query.Where(cls => cls.Id != excludingClassId.Value);
-        }
-
-        if (query.Any())
+        if (matchingClass != null)
         {
             throw new DomainException($"Class '{name}' with type '{classType.Value}' already exists for the topic.");
         }

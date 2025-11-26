@@ -1,0 +1,98 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Створити користувача</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="email">Email <span class="required">*</span></label>
+                    <InputText id="email" type="email" @bind-Value="formModel.Email" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Email)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="userName">Ім'я користувача</label>
+                    <InputText id="userName" @bind-Value="formModel.UserName" class="form-control" />
+                    <small class="form-text">Якщо не вказано, буде використано email</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Пароль <span class="required">*</span></label>
+                    <InputText id="password" type="password" @bind-Value="formModel.Password" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Password)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Створити
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+    [Parameter] public EventCallback OnSuccess { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminIdentityOrchestrationService IdentityService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            // Create user
+            var createUserCommand = new CreateUserCommand(
+                formModel.Email,
+                string.IsNullOrWhiteSpace(formModel.UserName) ? null : formModel.UserName,
+                formModel.Password
+            );
+            var userId = await IdentityService.CreateIdentityUserAsync(createUserCommand);
+
+            // Link student to user
+            var linkCommand = new LinkStudentCommand(StudentId, userId);
+            await IdentityService.LinkStudentToUserAsync(linkCommand);
+
+            // Assign Student role
+            var assignRoleCommand = new AssignRoleCommand(userId, "Student");
+            await IdentityService.AssignRoleAsync(assignRoleCommand);
+
+            if (OnSuccess.HasDelegate)
+                await OnSuccess.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}
+
+
+
+

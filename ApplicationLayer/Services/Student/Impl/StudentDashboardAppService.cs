@@ -66,16 +66,29 @@ public sealed class StudentDashboardAppService : IStudentDashboardAppService
 		var latestClassMarks = (await _studentAssessmentService.GetClassMarksAsync(studentId, cancellationToken))
 			.OrderByDescending(m => m.EvaluationDate)
 			.Take(5)
-			.Select(m => new LatestMarkDto
+			.Select(m =>
 			{
-				ClassId = m.ClassId,
-				ClassName = m.Class?.Name ?? string.Empty,
-				DisciplineId = m.Class?.DisciplineId,
-				DisciplineName = m.Class?.Discipline?.Name ?? string.Empty,
-				MarkHundred = m.MarkHundred,
-				MaxMark = m.Class?.MaxMark ?? 100,
-				MarkNational = string.Empty,
-				EvaluationDate = m.EvaluationDate
+				// Get discipline ID - either directly from class or through topic
+				int? disciplineId = m.Class?.DisciplineId;
+				string disciplineName = m.Class?.Discipline?.Name ?? string.Empty;
+				
+				if (!disciplineId.HasValue && m.Class?.Topic != null)
+				{
+					disciplineId = m.Class.Topic.DisciplineId;
+					disciplineName = m.Class.Topic.Discipline?.Name ?? string.Empty;
+				}
+				
+				return new LatestMarkDto
+				{
+					ClassId = m.ClassId,
+					ClassName = m.Class?.Name ?? string.Empty,
+					DisciplineId = disciplineId,
+					DisciplineName = disciplineName,
+					MarkHundred = m.MarkHundred,
+					MaxMark = m.Class?.MaxMark ?? 100,
+					MarkNational = string.Empty,
+					EvaluationDate = m.EvaluationDate
+				};
 			})
 			.ToList();
 

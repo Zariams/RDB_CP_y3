@@ -1,0 +1,208 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(ResourceId.HasValue ? "Редагувати ресурс" : "Прикріпити ресурс")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="resourceType">Тип ресурсу <span class="required">*</span></label>
+                    <InputSelect id="resourceType" @bind-Value="formModel.ResourceType" class="form-control" @onchange="HandleResourceTypeChanged">
+                        <option value="">-- Оберіть тип --</option>
+                        <option value="File">Файл</option>
+                        <option value="Link">Посилання</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.ResourceType)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="displayName">Назва для відображення <span class="required">*</span></label>
+                    <InputText id="displayName" @bind-Value="formModel.DisplayName" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.DisplayName)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="attachment">Прив'язка</label>
+                    <InputSelect id="attachment" @bind-Value="formModel.AttachmentType" class="form-control" @onchange="HandleAttachmentChanged">
+                        <option value="none">-- Без прив'язки --</option>
+                        <option value="topic">До теми</option>
+                        <option value="class">До заняття</option>
+                    </InputSelect>
+                </div>
+
+                @if (formModel.AttachmentType == "topic")
+                {
+                    <div class="form-group">
+                        <label for="topicId">Тема</label>
+                        <InputSelect id="topicId" @bind-Value="formModel.TopicId" class="form-control">
+                            <option value="">-- Оберіть тему --</option>
+                            @if (Topics != null)
+                            {
+                                @foreach (var topic in Topics.OrderBy(t => t.OrderNumber))
+                                {
+                                    <option value="@topic.Id">@topic.Name</option>
+                                }
+                            }
+                        </InputSelect>
+                    </div>
+                }
+
+                @if (formModel.AttachmentType == "class")
+                {
+                    <div class="form-group">
+                        <label for="classId">Заняття</label>
+                        <InputSelect id="classId" @bind-Value="formModel.ClassId" class="form-control">
+                            <option value="">-- Оберіть заняття --</option>
+                            @if (Classes != null)
+                            {
+                                @foreach (var classItem in Classes)
+                                {
+                                    <option value="@classItem.Id">@classItem.Name</option>
+                                }
+                            }
+                        </InputSelect>
+                    </div>
+                }
+
+                @if (formModel.ResourceType == "File")
+                {
+                    <div class="form-group">
+                        <label for="filePath">Шлях до файлу</label>
+                        <InputText id="filePath" @bind-Value="formModel.FilePath" class="form-control" placeholder="/path/to/file.pdf" />
+                        <small class="form-text">Введіть шлях до файлу або завантажте файл</small>
+                    </div>
+                }
+
+                @if (formModel.ResourceType == "Link")
+                {
+                    <div class="form-group">
+                        <label for="url">URL <span class="required">*</span></label>
+                        <InputText id="url" @bind-Value="formModel.Url" class="form-control" placeholder="https://example.com" />
+                        <ValidationMessage For="@(() => formModel.Url)" />
+                    </div>
+                }
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? ResourceId { get; set; }
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public IReadOnlyList<TopicOption> Topics { get; set; } = Array.Empty<TopicOption>();
+    [Parameter] public IReadOnlyList<ClassOption> Classes { get; set; } = Array.Empty<ClassOption>();
+    [Parameter] public Func<AttachClassResourceCommand?, UpdateClassResourceCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ResourceId.HasValue)
+        {
+            var resource = await AdminCatalogService.GetResourceByIdAsync(ResourceId.Value);
+            if (resource != null)
+            {
+                formModel.ResourceType = resource.ResourceType;
+                formModel.DisplayName = resource.DisplayName;
+                formModel.FilePath = resource.FilePath;
+                formModel.Url = resource.Url;
+                formModel.TopicId = resource.TopicId;
+                formModel.ClassId = resource.ClassId;
+                formModel.AttachmentType = resource.ClassId.HasValue ? "class" : (resource.TopicId.HasValue ? "topic" : "none");
+            }
+        }
+    }
+
+    private void HandleResourceTypeChanged(ChangeEventArgs e)
+    {
+        formModel.ResourceType = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void HandleAttachmentChanged(ChangeEventArgs e)
+    {
+        formModel.AttachmentType = e.Value?.ToString() ?? "none";
+        if (formModel.AttachmentType != "topic")
+            formModel.TopicId = null;
+        if (formModel.AttachmentType != "class")
+            formModel.ClassId = null;
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null)
+        {
+            if (ResourceId.HasValue)
+            {
+                var command = new UpdateClassResourceCommand(
+                    ResourceId.Value,
+                    formModel.DisplayName,
+                    formModel.FilePath,
+                    formModel.Url
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new AttachClassResourceCommand(
+                    formModel.AttachmentType == "class" ? formModel.ClassId : null,
+                    formModel.AttachmentType == "topic" ? formModel.TopicId : null,
+                    formModel.ResourceType,
+                    formModel.DisplayName,
+                    formModel.FilePath,
+                    formModel.Url,
+                    null,
+                    null
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string ResourceType { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string? FilePath { get; set; }
+        public string? Url { get; set; }
+        public int? TopicId { get; set; }
+        public int? ClassId { get; set; }
+        public string AttachmentType { get; set; } = "none";
+    }
+
+    public class TopicOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+
+    public class ClassOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}
+

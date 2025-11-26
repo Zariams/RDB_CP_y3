@@ -1,0 +1,70 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Видалити подання</h3>
+        </div>
+        <div class="modal-body">
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <div class="warning-message">
+                <i class="fas fa-exclamation-triangle"></i>
+                <p>Ви впевнені, що хочете видалити це подання? Ця дія незворотна.</p>
+            </div>
+
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <div class="form-group">
+                    <label>Причина видалення: <span class="required">*</span></label>
+                    <InputTextArea @bind-Value="formModel.Reason" class="form-control" rows="4" required />
+                    <ValidationMessage For="@(() => formModel.Reason)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">Видалити</button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">Скасувати</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int SubmissionId { get; set; }
+    [Parameter] public Func<int, string, Task>? OnDelete { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private DeleteSubmissionFormModel formModel = new();
+    private string? errorMessage;
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        try
+        {
+            if (OnDelete != null)
+            {
+                await OnDelete(SubmissionId, formModel.Reason);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+
+    private class DeleteSubmissionFormModel
+    {
+        public string Reason { get; set; } = string.Empty;
+    }
+}
+

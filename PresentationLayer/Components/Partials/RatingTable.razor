@@ -1,0 +1,122 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="rating-table-container">
+    <table class="rating-table">
+        <thead>
+            <tr>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("Position"))">
+                        №
+                        @if (SortColumn == "Position")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("StudentName"))">
+                        Студент
+                        @if (SortColumn == "StudentName")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("GroupName"))">
+                        Група
+                        @if (SortColumn == "GroupName")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+                <th>Спеціальність</th>
+                <th>Факультет</th>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("MarkHundred"))">
+                        Оцінка (100)
+                        @if (SortColumn == "MarkHundred")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("MarkNational"))">
+                        Оцінка (нац.)
+                        @if (SortColumn == "MarkNational")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+                <th>
+                    <button class="sort-header" @onclick="@(() => HandleSortClick("AverageScore"))">
+                        Середній бал
+                        @if (SortColumn == "AverageScore")
+                        {
+                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
+                        }
+                    </button>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var (rating, index) in GetSortedRatings().Select((r, i) => (r, i + 1)))
+            {
+                <tr>
+                    <td>@index</td>
+                    <td>@rating.StudentName</td>
+                    <td>@(rating.GroupName ?? "-")</td>
+                    <td>@(rating.SpecialityName ?? "-")</td>
+                    <td>@(rating.FacultyName ?? "-")</td>
+                    <td>@rating.MarkHundred</td>
+                    <td>@rating.MarkNational</td>
+                    <td>@(rating.AverageScore?.ToString("F2") ?? "-")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<StudentRatingDto> Ratings { get; set; } = Array.Empty<StudentRatingDto>();
+    [Parameter] public string SortColumn { get; set; } = "MarkHundred";
+    [Parameter] public string SortDirection { get; set; } = "desc";
+    [Parameter] public EventCallback<string> OnSort { get; set; }
+
+    private async Task HandleSortClick(string column)
+    {
+        if (OnSort.HasDelegate)
+            await OnSort.InvokeAsync(column);
+    }
+
+    private IReadOnlyList<StudentRatingDto> GetSortedRatings()
+    {
+        if (Ratings == null || Ratings.Count == 0)
+            return Array.Empty<StudentRatingDto>();
+
+        var sorted = SortColumn switch
+        {
+            "StudentName" => SortDirection == "asc" 
+                ? Ratings.OrderBy(r => r.StudentName).ToList()
+                : Ratings.OrderByDescending(r => r.StudentName).ToList(),
+            "GroupName" => SortDirection == "asc"
+                ? Ratings.OrderBy(r => r.GroupName ?? "").ToList()
+                : Ratings.OrderByDescending(r => r.GroupName ?? "").ToList(),
+            "MarkHundred" => SortDirection == "asc"
+                ? Ratings.OrderBy(r => r.MarkHundred).ToList()
+                : Ratings.OrderByDescending(r => r.MarkHundred).ToList(),
+            "MarkNational" => SortDirection == "asc"
+                ? Ratings.OrderBy(r => r.MarkNational).ToList()
+                : Ratings.OrderByDescending(r => r.MarkNational).ToList(),
+            "AverageScore" => SortDirection == "asc"
+                ? Ratings.OrderBy(r => r.AverageScore ?? 0).ToList()
+                : Ratings.OrderByDescending(r => r.AverageScore ?? 0).ToList(),
+            _ => Ratings.ToList()
+        };
+
+        return sorted;
+    }
+}

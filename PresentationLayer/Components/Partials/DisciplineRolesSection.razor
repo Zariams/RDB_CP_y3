@@ -1,0 +1,83 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="discipline-roles-section">
+    @if (DisciplineRoles != null && DisciplineRoles.Count > 0)
+    {
+        <table class="discipline-roles-table">
+            <thead>
+                <tr>
+                    <th>Дисципліна</th>
+                    <th>Роль</th>
+                    <th style="width: 150px;">Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var role in DisciplineRoles)
+                {
+                    <tr>
+                        <td>@role.DisciplineName</td>
+                        <td>@GetRoleLabel(role.Role)</td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn-icon btn-edit" @onclick="() => HandleEdit(role)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-delete" @onclick="() => HandleDelete(role)" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="empty-message">Немає призначень до дисциплін</p>
+    }
+</div>
+
+@code {
+    [Parameter] public int TeacherId { get; set; }
+    [Parameter] public IReadOnlyList<TeacherDisciplineRoleDto> DisciplineRoles { get; set; } = Array.Empty<TeacherDisciplineRoleDto>();
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public EventCallback<TeacherDisciplineRoleDto> OnEdit { get; set; }
+
+    [Inject] private IAdminTeacherDisciplineRoleService DisciplineRoleService { get; set; } = null!;
+
+    private async Task HandleEdit(TeacherDisciplineRoleDto role)
+    {
+        if (OnEdit.HasDelegate)
+            await OnEdit.InvokeAsync(role);
+    }
+
+    private async Task HandleDelete(TeacherDisciplineRoleDto role)
+    {
+        try
+        {
+            await DisciplineRoleService.RemoveTeacherFromDisciplineAsync(TeacherId, role.DisciplineId);
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    private string GetRoleLabel(string role)
+    {
+        return role switch
+        {
+            "лектор" => "Лектор",
+            "практик" => "Практик",
+            "асистент лектора" => "Асистент лектора",
+            _ => role
+        };
+    }
+}
+
+
+
+

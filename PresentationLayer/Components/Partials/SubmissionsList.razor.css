@@ -1,0 +1,42 @@
+.submissions-list-container {
+    width: 100%;
+}
+
+.submissions-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--bg-card);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+
+.submissions-table thead {
+    background: var(--bg-secondary);
+}
+
+.submissions-table th {
+    padding: 0.75rem;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    border-bottom: 2px solid var(--border-color);
+}
+
+.submissions-table td {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.submissions-table tbody tr:hover {
+    background: var(--bg-hover);
+}
+
+.badge-info {
+    background: var(--color-info-light);
+    color: var(--color-info);
+}
+
+
+
+

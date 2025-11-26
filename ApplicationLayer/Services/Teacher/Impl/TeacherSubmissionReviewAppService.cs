@@ -1,9 +1,11 @@
 using ApplicationLayer.DTOs.Public.Teacher;
+using DomainLayer.Exceptions;
 using DomainLayer.Interfaces.Services;
 using DomainLayer.ValueObjects;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using DomainLayer.Interfaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace ApplicationLayer.Services.Teacher.Impl;
 
@@ -11,14 +13,28 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 {
 	private readonly IStudentSubmissionService _submissionService;
 	private readonly IStudentAssessmentService _assessmentService;
+	private readonly IDisciplineContentService _disciplineContentService;
+	private readonly IStudentDirectoryService _studentDirectoryService;
+	private readonly ITeacherDisciplineService _teacherDisciplineService;
 	private readonly IAuthorizationService _authorizationService;
 	private readonly IHttpContextAccessor _httpContextAccessor;
 	private readonly IUnitOfWork _unitOfWork;
 
-	public TeacherSubmissionReviewAppService(IStudentSubmissionService submissionService, IStudentAssessmentService assessmentService, IAuthorizationService authorizationService, IHttpContextAccessor httpContextAccessor, IUnitOfWork unitOfWork)
+	public TeacherSubmissionReviewAppService(
+		IStudentSubmissionService submissionService, 
+		IStudentAssessmentService assessmentService, 
+		IDisciplineContentService disciplineContentService,
+		IStudentDirectoryService studentDirectoryService,
+		ITeacherDisciplineService teacherDisciplineService,
+		IAuthorizationService authorizationService, 
+		IHttpContextAccessor httpContextAccessor, 
+		IUnitOfWork unitOfWork)
 	{
 		_submissionService = submissionService;
 		_assessmentService = assessmentService;
+		_disciplineContentService = disciplineContentService;
+		_studentDirectoryService = studentDirectoryService;
+		_teacherDisciplineService = teacherDisciplineService;
 		_authorizationService = authorizationService;
 		_httpContextAccessor = httpContextAccessor;
 		_unitOfWork = unitOfWork;
@@ -63,6 +79,7 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 		var total = summaries.Count;
 		var page = Math.Max(1, filter.Page);
 		var pageSize = Math.Clamp(filter.PageSize, 1, 200);
+		// Submission summaries already have decrypted student names and discipline names from domain service
 		var items = summaries
 			.Skip((page - 1) * pageSize)
 			.Take(pageSize)
@@ -70,9 +87,10 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 			{
 				SubmissionId = s.SubmissionId,
 				StudentId = s.StudentId,
-				StudentName = s.StudentFullName,
+				StudentName = s.StudentFullName ?? $"Студент {s.StudentId}",
 				ClassId = s.ClassId,
 				ClassName = s.ClassName,
+				DisciplineName = s.DisciplineName ?? string.Empty,
 				SubmittedAt = s.SubmittedAtUtc,
 				Status = s.IsGraded ? "graded" : "pending",
 				MarkHundred = s.Grade
@@ -92,19 +110,107 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 		var auth = await _authorizationService.AuthorizeAsync(user, submissionId, "TeacherCanViewAndGradeSubmission");
 		if (!auth.Succeeded) throw new UnauthorizedAccessException();
 
+		// Try to find in pending submissions first (most common case)
 		var pending = await _submissionService.GetGradePendingSubmissionsAsync(ct);
 		var found = pending.FirstOrDefault(x => x.SubmissionId == submissionId);
+		
+		// If not found in pending, we need to search in all submissions
+		// Since we don't have a GetSubmissionById method, we'll query the repository directly
+		// This is acceptable as we've already authorized the access
+		// Get max mark for the class
+		int maxMark = 100;
+		if (found != null)
+		{
+			var classForMaxMark = await _unitOfWork.ClassSessions.GetByIdAsync(found.ClassId, ct);
+			maxMark = classForMaxMark?.MaxMark ?? 100;
+		}
+		else
+		{
+			// Load submission without Student navigation (to avoid decryption issues)
+			var submission = await _unitOfWork.StudentSubmissions
+				.Query()
+				.Include(s => s.Class)
+					.ThenInclude(c => c!.Topic)
+				.Include(s => s.ClassMarks)
+					.ThenInclude(m => m.Teacher)
+				.Include(s => s.Attachments)
+				.FirstOrDefaultAsync(s => s.Id == submissionId, ct);
+			
+			if (submission == null)
+			{
+				throw new KeyNotFoundException($"Submission {submissionId} not found.");
+			}
+
+			// Load student separately using ListAsync (which uses raw SQL with AES_DECRYPT)
+			var student = await _unitOfWork.Students.GetByIdAsync(submission.StudentId, ct);
+			if (student == null)
+			{
+				throw new KeyNotFoundException($"Student {submission.StudentId} not found.");
+			}
+
+			// Get max mark from class
+			maxMark = submission.Class?.MaxMark ?? 100;
+
+			// Build the summary manually
+			var studentName = student.GetFullName();
+			var className = submission.Class != null ? submission.Class.Name : string.Empty;
+			var disciplineId = submission.Class != null
+				? (submission.Class.DisciplineId ?? (submission.Class.Topic != null ? submission.Class.Topic.DisciplineId : 0))
+				: 0;
+			var disciplineName = submission.Class != null && submission.Class.Discipline != null
+				? submission.Class.Discipline.Name
+				: submission.Class != null && submission.Class.Topic != null && submission.Class.Topic.Discipline != null
+					? submission.Class.Topic.Discipline.Name
+					: string.Empty;
+
+			var latestMark = submission.ClassMarks
+				.OrderByDescending(m => m.EvaluationDate)
+				.FirstOrDefault();
+
+			found = new StudentSubmissionSummary(
+				submission.Id,
+				submission.StudentId,
+				submission.ClassId,
+				disciplineId,
+				disciplineName,
+				className,
+				studentName,
+				latestMark != null,
+				latestMark != null ? (byte?)latestMark.MarkHundred : null,
+				null,
+				latestMark?.Teacher != null ? $"{latestMark.Teacher.LastName} {latestMark.Teacher.FirstName}" : null,
+				submission.TextAnswer,
+				submission.Attachments
+					.OrderBy(a => a.FileName)
+					.Select(a => new StudentSubmissionAttachmentInfo(
+						a.Id,
+						a.FileName,
+						a.FilePath,
+						a.ContentType ?? string.Empty,
+						a.FileSize))
+					.ToList(),
+				submission.SubmittedAt);
+		}
 
 		return new TeacherSubmissionDetailDto
 		{
 			SubmissionId = found.SubmissionId,
 			StudentId = found.StudentId,
-			StudentName = found.StudentFullName,
+			StudentName = found.StudentFullName ?? string.Empty,
 			ClassId = found.ClassId,
 			ClassName = found.ClassName,
 			SubmittedAt = found.SubmittedAtUtc,
 			SubmittedText = found.TextAnswer ?? string.Empty,
-			MarkHundred = found.Grade
+			MarkHundred = found.Grade,
+			MaxMark = maxMark,
+			Attachments = found.Attachments?.Select(a => new SubmissionAttachmentDto
+			{
+				Id = a.AttachmentId,
+				FileName = a.FileName,
+				FilePath = a.FilePath,
+				ContentType = a.ContentType,
+				FileSize = a.FileSize
+			}).ToList() ?? new List<SubmissionAttachmentDto>()
 		};
 	}
 
@@ -122,6 +228,100 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 			teacherId,
 			null,
 			submissionId);
+		await _assessmentService.RecordClassMarkAsync(request, ct);
+		await _unitOfWork.SaveChangesAsync(ct);
+	}
+
+	public async Task<ClassGradingDto> GetClassGradingAsync(int teacherId, int disciplineId, int classId, CancellationToken ct)
+	{
+		var user = _httpContextAccessor.HttpContext?.User ?? throw new UnauthorizedAccessException();
+		// Authorize that teacher can manage this class
+		var classAuth = await _authorizationService.AuthorizeAsync(user, classId, "TeacherCanManageClass");
+		if (!classAuth.Succeeded) throw new UnauthorizedAccessException();
+		
+		// Get class session details
+		var classSession = await _disciplineContentService.GetClassSessionAsync(classId, ct);
+		if (classSession == null)
+		{
+			throw new KeyNotFoundException($"Class session {classId} was not found.");
+		}
+
+		// Get discipline name from teacher roles
+		var roles = await _teacherDisciplineService.GetTeacherRolesAsync(teacherId, ct);
+		var disciplineRole = roles.FirstOrDefault(r => r.DisciplineId == disciplineId);
+		var disciplineName = disciplineRole.DisciplineId == disciplineId ? disciplineRole.DisciplineName : string.Empty;
+
+		// Get all enrolled students for the discipline
+		var enrolledStudents = await _studentDirectoryService.ListByDisciplineAsync(disciplineId, ct);
+		
+		// Get all submissions for this class
+		var classSubmissions = await _submissionService.GetSubmissionsByClassAsync(classId, ct);
+		var submissionsByStudent = classSubmissions
+			.GroupBy(s => s.StudentId)
+			.ToDictionary(g => g.Key, g => g.First());
+		
+		// Get all marks for students in this class
+		var studentsWithMarks = new Dictionary<int, (int Mark, DateTime Date)>();
+		foreach (var student in enrolledStudents)
+		{
+			var marks = await _assessmentService.GetClassMarksByClassAsync(student.StudentId, classId, ct);
+			var bestMark = marks.FirstOrDefault(m => m.IsBestTry == true);
+			if (bestMark != null)
+			{
+				studentsWithMarks[student.StudentId] = (bestMark.MarkHundred, bestMark.EvaluationDate);
+			}
+		}
+
+		// Build student grading list
+		var studentGrading = enrolledStudents.Select(s =>
+		{
+			var studentName = string.IsNullOrWhiteSpace(s.MiddleName)
+				? $"{s.LastName} {s.FirstName}".Trim()
+				: $"{s.LastName} {s.FirstName} {s.MiddleName}".Trim();
+			
+			var submission = submissionsByStudent.GetValueOrDefault(s.StudentId);
+			var hasMark = studentsWithMarks.TryGetValue(s.StudentId, out var markData);
+			
+			return new StudentClassGradingDto
+			{
+				StudentId = s.StudentId,
+				StudentName = studentName,
+				CurrentMark = hasMark ? markData.Mark : null,
+				EvaluationDate = hasMark ? markData.Date : null,
+				HasSubmission = submission != null,
+				SubmissionId = submission?.SubmissionId
+			};
+		})
+		.OrderBy(s => s.StudentName)
+		.ToList();
+
+		return new ClassGradingDto
+		{
+			ClassId = classId,
+			ClassName = classSession.Name,
+			DisciplineId = disciplineId,
+			DisciplineName = disciplineName,
+			MaxMark = classSession.MaxMark,
+			Students = studentGrading
+		};
+	}
+
+	public async Task RecordClassMarkWithoutSubmissionAsync(int teacherId, RecordClassMarkCommand cmd, CancellationToken ct)
+	{
+		var user = _httpContextAccessor.HttpContext?.User ?? throw new UnauthorizedAccessException();
+		// Authorize that teacher can record marks for this class
+		var auth = await _authorizationService.AuthorizeAsync(user, cmd.ClassId, "TeacherCanRecordClassMark");
+		if (!auth.Succeeded) throw new UnauthorizedAccessException();
+
+		// Record mark without submission (SubmissionId will be null)
+		var request = new StudentClassMarkCreateRequest(
+			cmd.StudentId,
+			cmd.ClassId,
+			(byte)cmd.MarkHundred,
+			cmd.EvaluationDate,
+			teacherId,
+			null,
+			null); // No submission ID
 		await _assessmentService.RecordClassMarkAsync(request, ct);
 		await _unitOfWork.SaveChangesAsync(ct);
 	}

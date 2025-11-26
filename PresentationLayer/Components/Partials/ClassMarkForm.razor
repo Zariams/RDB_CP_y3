@@ -1,0 +1,118 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content mark-form" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(Mark == null ? "Додати оцінку за заняття" : "Редагувати оцінку за заняття")</h3>
+        </div>
+        <div class="modal-body">
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <EditForm OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <div class="form-group">
+                    <label>Студент (ID): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="studentId" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Заняття (ID): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="classId" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Оцінка (100-бальна): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="markHundred" class="form-control" min="0" max="100" />
+                </div>
+
+                <div class="form-group">
+                    <label>Номер спроби: <span class="required">*</span></label>
+                    <InputNumber @bind-Value="tryNumber" class="form-control" min="1" max="255" />
+                </div>
+
+                <div class="form-group">
+                    <label>Дата оцінювання: <span class="required">*</span></label>
+                    <InputDate @bind-Value="evaluationDate" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Викладач (ID):</label>
+                    <InputNumber @bind-Value="teacherId" class="form-control" />
+                    <small class="form-text">Залиште порожнім, якщо не вказано</small>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Зберегти</button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">Скасувати</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ApplicationLayer.DTOs.Admin.ClassMarkDto? Mark { get; set; }
+    [Parameter] public EventCallback<AdminRecordClassMarkCommand> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private int studentId;
+    private int classId;
+    private byte markHundred;
+    private byte tryNumber = 1;
+    private DateTime evaluationDate = DateTime.UtcNow;
+    private int? teacherId;
+    private string? errorMessage;
+
+    protected override void OnParametersSet()
+    {
+        if (Mark != null)
+        {
+            studentId = Mark.StudentId;
+            classId = Mark.ClassId;
+            markHundred = Mark.MarkHundred;
+            tryNumber = Mark.TryNumber;
+            evaluationDate = Mark.EvaluationDate;
+            teacherId = Mark.TeacherId;
+        }
+        else
+        {
+            studentId = 0;
+            classId = 0;
+            markHundred = 0;
+            tryNumber = 1;
+            evaluationDate = DateTime.UtcNow;
+            teacherId = null;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        try
+        {
+            var command = new AdminRecordClassMarkCommand(
+                studentId,
+                classId,
+                markHundred,
+                tryNumber,
+                evaluationDate,
+                teacherId
+            );
+            await OnSave.InvokeAsync(command);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}
+

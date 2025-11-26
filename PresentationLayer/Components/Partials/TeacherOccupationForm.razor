@@ -1,0 +1,176 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using DomainLayer.ValueObjects
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(Mode == FormMode.Assign ? "Призначити посаду" : "Редагувати посаду")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="teacherId">Викладач <span class="required">*</span></label>
+                    <InputSelect id="teacherId" @bind-Value="formModel.TeacherId" class="form-control" disabled="@(Mode == FormMode.Edit)">
+                        <option value="0">-- Оберіть викладача --</option>
+                        @if (teachers != null)
+                        {
+                            @foreach (var teacher in teachers)
+                            {
+                                <option value="@teacher.Id">@teacher.FullName</option>
+                            }
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.TeacherId)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="occupationType">Тип посади <span class="required">*</span></label>
+                    <InputSelect id="occupationType" @bind-Value="formModel.OccupationType" class="form-control">
+                        <option value="">-- Оберіть тип посади --</option>
+                        <option value="доцент">Доцент</option>
+                        <option value="професор">Професор</option>
+                        <option value="ст. викл.">Старший викладач</option>
+                        <option value="викл.">Викладач</option>
+                        <option value="завідувач">Завідувач</option>
+                        <option value="куратор">Куратор</option>
+                        <option value="к.т.н.">Кандидат технічних наук</option>
+                        <option value="к.пед.н.">Кандидат педагогічних наук</option>
+                        <option value="заст. дек.">Заступник декана</option>
+                        <option value="д.т.н.">Доктор технічних наук</option>
+                        <option value="асистент">Асистент</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.OccupationType)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="startDate">Дата початку</label>
+                    <InputDate id="startDate" @bind-Value="formModel.StartDate" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label for="endDate">Дата закінчення</label>
+                    <InputDate id="endDate" @bind-Value="formModel.EndDate" class="form-control" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public FormMode Mode { get; set; }
+
+    [Parameter, EditorRequired]
+    public int OrganizationId { get; set; }
+
+    [Parameter]
+    public int? TeacherId { get; set; }
+
+    [Parameter]
+    public string? CurrentOccupationType { get; set; }
+
+    [Parameter]
+    public DateTime? CurrentStartDate { get; set; }
+
+    [Parameter]
+    public DateTime? CurrentEndDate { get; set; }
+
+    [Parameter]
+    public Func<AssignTeacherOccupationCommand, Task>? OnSave { get; set; }
+
+    [Parameter]
+    public Func<UpdateTeacherOccupationCommand, Task>? OnUpdate { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminDirectoryService AdminDirectoryService { get; set; } = null!;
+
+    private FormModel formModel = new();
+    private List<TeacherOption>? teachers;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load teachers
+        var teachersResult = await AdminDirectoryService.GetTeachersAsync(new TeacherQuery(null, 1, 1000));
+        teachers = teachersResult.Items.Select(t => new TeacherOption
+        {
+            Id = t.Id,
+            FullName = $"{t.LastName} {t.FirstName} {t.MiddleName}".Trim()
+        }).ToList();
+
+        // Initialize form
+        if (Mode == FormMode.Edit && TeacherId.HasValue)
+        {
+            formModel.TeacherId = TeacherId.Value;
+            formModel.OccupationType = CurrentOccupationType ?? string.Empty;
+            formModel.StartDate = CurrentStartDate;
+            formModel.EndDate = CurrentEndDate;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (Mode == FormMode.Assign && OnSave != null)
+        {
+            var command = new AssignTeacherOccupationCommand(
+                formModel.TeacherId,
+                OrganizationId,
+                formModel.OccupationType,
+                formModel.StartDate,
+                formModel.EndDate
+            );
+            await OnSave(command);
+        }
+        else if (Mode == FormMode.Edit && OnUpdate != null && TeacherId.HasValue)
+        {
+            var command = new UpdateTeacherOccupationCommand(
+                TeacherId.Value,
+                OrganizationId,
+                formModel.OccupationType,
+                formModel.StartDate,
+                formModel.EndDate
+            );
+            await OnUpdate(command);
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public int TeacherId { get; set; }
+        public string OccupationType { get; set; } = string.Empty;
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+    }
+
+    private class TeacherOption
+    {
+        public int Id { get; set; }
+        public string FullName { get; set; } = string.Empty;
+    }
+
+    public enum FormMode
+    {
+        Assign,
+        Edit
+    }
+}
+

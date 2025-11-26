@@ -27,6 +27,9 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public int ResourceId { get; set; }
 		public string FileName { get; set; } = string.Empty;
 		public string ContentType { get; set; } = string.Empty;
+		public string? FilePath { get; set; }
+		public string? Url { get; set; }
+		public long? FileSize { get; set; }
 	}
 
 	public sealed class TeacherDisciplineDashboardDto
@@ -34,6 +37,29 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public DisciplineHeaderDto Header { get; set; } = new DisciplineHeaderDto();
 		public IReadOnlyList<StudentCompletionRowDto> Completion { get; set; } = Array.Empty<StudentCompletionRowDto>();
 		public IReadOnlyList<PendingSubmissionRowDto> Pending { get; set; } = Array.Empty<PendingSubmissionRowDto>();
+		public IReadOnlyList<TopicStatisticsDto> TopicStatistics { get; set; } = Array.Empty<TopicStatisticsDto>();
+		public IReadOnlyList<ClassStatisticsDto> ClassStatistics { get; set; } = Array.Empty<ClassStatisticsDto>();
+	}
+
+	public sealed class TopicStatisticsDto
+	{
+		public int TopicId { get; set; }
+		public string TopicName { get; set; } = string.Empty;
+		public int Order { get; set; }
+		public int TotalSubmissions { get; set; }
+		public int TotalMarks { get; set; }
+		public int SubmissionsAwaitingGrading { get; set; }
+	}
+
+	public sealed class ClassStatisticsDto
+	{
+		public int ClassId { get; set; }
+		public string ClassName { get; set; } = string.Empty;
+		public int TopicId { get; set; }
+		public string TopicName { get; set; } = string.Empty;
+		public int TotalSubmissions { get; set; }
+		public int TotalMarks { get; set; }
+		public int SubmissionsAwaitingGrading { get; set; }
 	}
 
 	public sealed class DisciplineHeaderDto
@@ -50,6 +76,7 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public int CompletedClasses { get; set; }
 		public int TotalClasses { get; set; }
 		public int? LatestMarkHundred { get; set; }
+		public int? OverallMarkHundred { get; set; }
 	}
 
 	public sealed class PendingSubmissionRowDto
@@ -85,6 +112,7 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public string StudentName { get; set; } = string.Empty;
 		public int ClassId { get; set; }
 		public string ClassName { get; set; } = string.Empty;
+		public string DisciplineName { get; set; } = string.Empty;
 		public DateTime SubmittedAt { get; set; }
 		public string Status { get; set; } = string.Empty;
 		public int? MarkHundred { get; set; }
@@ -100,7 +128,17 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public DateTime SubmittedAt { get; set; }
 		public string SubmittedText { get; set; } = string.Empty;
 		public int? MarkHundred { get; set; }
-		public string? Feedback { get; set; }
+		public int MaxMark { get; set; }
+		public IReadOnlyList<SubmissionAttachmentDto> Attachments { get; set; } = Array.Empty<SubmissionAttachmentDto>();
+	}
+
+	public sealed class SubmissionAttachmentDto
+	{
+		public int Id { get; set; }
+		public string FileName { get; set; } = string.Empty;
+		public string FilePath { get; set; } = string.Empty;
+		public string? ContentType { get; set; }
+		public long FileSize { get; set; }
 	}
 
 	public sealed class RecordClassMarkCommand
@@ -108,14 +146,32 @@ namespace ApplicationLayer.DTOs.Public.Teacher
 		public int ClassId { get; set; }
 		public int StudentId { get; set; }
 		public int MarkHundred { get; set; }
-		public string? Feedback { get; set; }
 		public DateTime EvaluationDate { get; set; }
+	}
+
+	public sealed class ClassGradingDto
+	{
+		public int ClassId { get; set; }
+		public string ClassName { get; set; } = string.Empty;
+		public int DisciplineId { get; set; }
+		public string DisciplineName { get; set; } = string.Empty;
+		public int MaxMark { get; set; }
+		public IReadOnlyList<StudentClassGradingDto> Students { get; set; } = Array.Empty<StudentClassGradingDto>();
+	}
+
+	public sealed class StudentClassGradingDto
+	{
+		public int StudentId { get; set; }
+		public string StudentName { get; set; } = string.Empty;
+		public int? CurrentMark { get; set; }
+		public DateTime? EvaluationDate { get; set; }
+		public bool HasSubmission { get; set; }
+		public int? SubmissionId { get; set; }
 	}
 
 	public sealed class UpdateClassMarkCommand
 	{
 		public int MarkHundred { get; set; }
-		public string? Feedback { get; set; }
 	}
 
 

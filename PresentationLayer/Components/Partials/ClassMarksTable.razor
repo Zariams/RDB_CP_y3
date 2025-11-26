@@ -1,0 +1,221 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="marks-table-container">
+    <div class="filters-section">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label>Студент (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID студента" 
+                       value="@(currentQuery?.StudentId?.ToString() ?? "")" 
+                       @oninput="HandleStudentIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Заняття (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID заняття" 
+                       value="@(currentQuery?.ClassId?.ToString() ?? "")" 
+                       @oninput="HandleClassIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Від:</label>
+                <input type="date" class="form-control filter-input" 
+                       value="@(currentQuery?.FromDate?.ToString("yyyy-MM-dd") ?? "")" 
+                       @onchange="HandleFromDateChange" />
+            </div>
+            <div class="filter-group">
+                <label>До:</label>
+                <input type="date" class="form-control filter-input" 
+                       value="@(currentQuery?.ToDate?.ToString("yyyy-MM-dd") ?? "")" 
+                       @onchange="HandleToDateChange" />
+            </div>
+            <div class="filter-actions">
+                <button class="btn btn-primary" @onclick="ApplyFilters">Застосувати</button>
+                <button class="btn btn-secondary" @onclick="ResetFilters">Скинути</button>
+            </div>
+        </div>
+    </div>
+
+    @if (Marks != null && Marks.Items != null && Marks.Items.Count > 0)
+    {
+        <table class="marks-table">
+            <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Заняття</th>
+                    <th>Дисципліна</th>
+                    <th>Оцінка</th>
+                    <th>Спроба</th>
+                    <th>Дата</th>
+                    <th>Викладач</th>
+                    <th>Найкраща</th>
+                    <th>Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var mark in Marks.Items)
+                {
+                    <tr>
+                        <td>
+                            <a href="/admin/students/@mark.StudentId" class="student-link">
+                                @mark.StudentName
+                            </a>
+                        </td>
+                        <td>@mark.ClassName</td>
+                        <td>@mark.DisciplineName</td>
+                        <td><strong>@mark.MarkHundred</strong></td>
+                        <td>@mark.TryNumber</td>
+                        <td>@mark.EvaluationDate.ToString("dd.MM.yyyy")</td>
+                        <td>@(mark.TeacherName ?? "-")</td>
+                        <td>
+                            @if (mark.IsBestTry)
+                            {
+                                <span class="badge badge-success">Так</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-secondary">Ні</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn-icon btn-edit" @onclick="() => OnEdit?.Invoke(mark)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-delete" @onclick="() => OnDelete?.Invoke(mark)" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (Marks.TotalCount > Marks.PageSize)
+        {
+            <div class="pagination">
+                <button class="btn btn-secondary" @onclick="PreviousPage" disabled="@(Marks.Page <= 1)">
+                    <i class="fas fa-chevron-left"></i> Попередня
+                </button>
+                <span class="page-info">Сторінка @Marks.Page з @totalPages</span>
+                <button class="btn btn-secondary" @onclick="NextPage" disabled="@(Marks.Page >= totalPages)">
+                    Наступна <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        }
+    }
+    else
+    {
+        <p class="empty-message">Немає оцінок за заняття</p>
+    }
+</div>
+
+@code {
+    [Parameter] public ApplicationLayer.DTOs.Admin.PagedResult<ApplicationLayer.DTOs.Admin.ClassMarkDto>? Marks { get; set; }
+    [Parameter] public Action<ApplicationLayer.DTOs.Admin.ClassMarkDto>? OnEdit { get; set; }
+    [Parameter] public Action<ApplicationLayer.DTOs.Admin.ClassMarkDto>? OnDelete { get; set; }
+    [Parameter] public Func<MarkQuery, Task>? OnFilter { get; set; }
+
+    private MarkQuery? currentQuery;
+    private int totalPages = 1;
+
+    protected override void OnParametersSet()
+    {
+        if (Marks != null)
+        {
+            totalPages = (int)Math.Ceiling((double)Marks.TotalCount / Marks.PageSize);
+            currentQuery = new MarkQuery(
+                null, null, null, null, null,
+                Marks.Page,
+                Marks.PageSize
+            );
+        }
+    }
+
+    private void HandleStudentIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            currentQuery = currentQuery != null ? new MarkQuery(null, currentQuery.ClassId, null, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : null;
+        }
+        else if (int.TryParse(value, out var studentId))
+        {
+            currentQuery = currentQuery != null ? new MarkQuery(studentId, currentQuery.ClassId, null, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : new MarkQuery(studentId, null, null, null, null, 1, 20);
+        }
+    }
+
+    private void HandleClassIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            currentQuery = currentQuery != null ? new MarkQuery(currentQuery.StudentId, null, null, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : null;
+        }
+        else if (int.TryParse(value, out var classId))
+        {
+            currentQuery = currentQuery != null ? new MarkQuery(currentQuery.StudentId, classId, null, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : new MarkQuery(null, classId, null, null, null, 1, 20);
+        }
+    }
+
+    private void HandleFromDateChange(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        DateTime? fromDate = null;
+        if (!string.IsNullOrWhiteSpace(value) && DateTime.TryParse(value, out var date))
+        {
+            fromDate = date;
+        }
+        currentQuery = currentQuery != null ? new MarkQuery(currentQuery.StudentId, currentQuery.ClassId, null, fromDate, currentQuery.ToDate, currentQuery.Page, currentQuery.PageSize) : new MarkQuery(null, null, null, fromDate, null, 1, 20);
+    }
+
+    private void HandleToDateChange(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        DateTime? toDate = null;
+        if (!string.IsNullOrWhiteSpace(value) && DateTime.TryParse(value, out var date))
+        {
+            toDate = date;
+        }
+        currentQuery = currentQuery != null ? new MarkQuery(currentQuery.StudentId, currentQuery.ClassId, null, currentQuery.FromDate, toDate, currentQuery.Page, currentQuery.PageSize) : new MarkQuery(null, null, null, null, toDate, 1, 20);
+    }
+
+    private async Task ApplyFilters()
+    {
+        if (OnFilter != null && currentQuery != null)
+        {
+            await OnFilter(currentQuery);
+        }
+    }
+
+    private async Task ResetFilters()
+    {
+        currentQuery = new MarkQuery(null, null, null, null, null, 1, 20);
+        if (OnFilter != null)
+        {
+            await OnFilter(currentQuery);
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentQuery != null && currentQuery.Page > 1)
+        {
+            currentQuery = new MarkQuery(currentQuery.StudentId, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page - 1, currentQuery.PageSize);
+            if (OnFilter != null)
+                await OnFilter(currentQuery);
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentQuery != null && currentQuery.Page < totalPages)
+        {
+            currentQuery = new MarkQuery(currentQuery.StudentId, currentQuery.ClassId, currentQuery.DisciplineId, currentQuery.FromDate, currentQuery.ToDate, currentQuery.Page + 1, currentQuery.PageSize);
+            if (OnFilter != null)
+                await OnFilter(currentQuery);
+        }
+    }
+}
+

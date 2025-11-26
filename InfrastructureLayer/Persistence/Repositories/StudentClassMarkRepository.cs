@@ -19,6 +19,9 @@ public class StudentClassMarkRepository : RepositoryBase<StudentClassMark>, IStu
         await DbSet.AsNoTracking()
             .Include(mark => mark.Class)
                 .ThenInclude(c => c!.Discipline)
+            .Include(mark => mark.Class)
+                .ThenInclude(c => c!.Topic)
+                    .ThenInclude(t => t!.Discipline)
             .Where(mark => mark.StudentId == studentId)
             .ToListAsync(cancellationToken);
 
@@ -26,6 +29,9 @@ public class StudentClassMarkRepository : RepositoryBase<StudentClassMark>, IStu
         await DbSet.AsNoTracking()
             .Include(mark => mark.Class)
                 .ThenInclude(c => c!.Discipline)
+            .Include(mark => mark.Class)
+                .ThenInclude(c => c!.Topic)
+                    .ThenInclude(t => t!.Discipline)
             .Where(mark => mark.StudentId == studentId && mark.ClassId == classId)
             .ToListAsync(cancellationToken);
 

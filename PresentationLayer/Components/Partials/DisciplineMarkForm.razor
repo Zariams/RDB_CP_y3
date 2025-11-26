@@ -1,0 +1,132 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content mark-form" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(Mark == null ? "Додати оцінку за дисципліну" : "Редагувати оцінку за дисципліну")</h3>
+        </div>
+        <div class="modal-body">
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <EditForm OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <div class="form-group">
+                    <label>Студент (ID): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="studentId" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Дисципліна (ID): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="disciplineId" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Оцінка (100-бальна): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="markHundred" class="form-control" min="0" max="100" />
+                </div>
+
+                <div class="form-group">
+                    <label>Оцінка (національна): <span class="required">*</span></label>
+                    <InputSelect @bind-Value="markNational" class="form-control">
+                        <option value="">Оберіть оцінку</option>
+                        <option value="Відмінно">Відмінно</option>
+                        <option value="Добре">Добре</option>
+                        <option value="Задовільно">Задовільно</option>
+                        <option value="Незадовільно">Незадовільно</option>
+                        <option value="Не допущено">Не допущено</option>
+                    </InputSelect>
+                </div>
+
+                <div class="form-group">
+                    <label>Номер спроби: <span class="required">*</span></label>
+                    <InputNumber @bind-Value="tryNumber" class="form-control" min="1" max="255" />
+                </div>
+
+                <div class="form-group">
+                    <label>Дата оцінювання: <span class="required">*</span></label>
+                    <InputDate @bind-Value="evaluationDate" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Викладач (ID): <span class="required">*</span></label>
+                    <InputNumber @bind-Value="teacherId" class="form-control" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Зберегти</button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">Скасувати</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ApplicationLayer.DTOs.Admin.DisciplineMarkDto? Mark { get; set; }
+    [Parameter] public EventCallback<AdminRecordDisciplineMarkCommand> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private int studentId;
+    private int disciplineId;
+    private byte markHundred;
+    private string markNational = "Задовільно";
+    private byte tryNumber = 1;
+    private DateTime evaluationDate = DateTime.UtcNow;
+    private int teacherId;
+    private string? errorMessage;
+
+    protected override void OnParametersSet()
+    {
+        if (Mark != null)
+        {
+            studentId = Mark.StudentId;
+            disciplineId = Mark.DisciplineId;
+            markHundred = Mark.MarkHundred;
+            markNational = Mark.MarkNational;
+            tryNumber = Mark.TryNumber;
+            evaluationDate = Mark.EvaluationDate;
+            teacherId = Mark.TeacherId;
+        }
+        else
+        {
+            studentId = 0;
+            disciplineId = 0;
+            markHundred = 0;
+            markNational = "Задовільно";
+            tryNumber = 1;
+            evaluationDate = DateTime.UtcNow;
+            teacherId = 0;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        try
+        {
+            var command = new AdminRecordDisciplineMarkCommand(
+                studentId,
+                disciplineId,
+                markHundred,
+                markNational,
+                tryNumber,
+                evaluationDate,
+                teacherId
+            );
+            await OnSave.InvokeAsync(command);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}
+

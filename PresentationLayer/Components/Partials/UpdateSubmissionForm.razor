@@ -1,0 +1,62 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Редагувати подання</h3>
+        </div>
+        <div class="modal-body">
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <EditForm OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <div class="form-group">
+                    <label>Коментар:</label>
+                    <InputTextArea @bind-Value="comment" class="form-control" rows="5" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Зберегти</button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">Скасувати</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public SubmissionDetailDto Submission { get; set; } = null!;
+    [Parameter] public EventCallback<UpdateSubmissionMetadataCommand> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string? comment;
+    private string? errorMessage;
+
+    protected override void OnParametersSet()
+    {
+        comment = Submission.Comment;
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        try
+        {
+            var command = new UpdateSubmissionMetadataCommand(Submission.Id, comment);
+            await OnSave.InvokeAsync(command);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}
+

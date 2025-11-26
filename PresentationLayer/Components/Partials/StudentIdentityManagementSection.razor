@@ -1,0 +1,116 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="identity-management-section">
+    @if (string.IsNullOrEmpty(LinkedUserId))
+    {
+        <div class="no-user-state">
+            <p class="info-text">Студент не прив'язаний до користувача системи</p>
+            <div class="action-buttons">
+                <button class="btn btn-primary" @onclick="ShowCreateUserForm">
+                    <i class="fas fa-user-plus"></i> Створити користувача
+                </button>
+                <button class="btn btn-secondary" @onclick="ShowLinkUserForm">
+                    <i class="fas fa-link"></i> Прив'язати до користувача
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="user-linked-state">
+            <div class="user-info">
+                <p><strong>Прив'язаний користувач:</strong> @linkedUserEmail</p>
+                <p><strong>ID користувача:</strong> @LinkedUserId</p>
+            </div>
+            <div class="action-buttons">
+                <button class="btn btn-danger" @onclick="HandleUnlink">
+                    <i class="fas fa-unlink"></i> Відв'язати від користувача
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (showCreateUserForm)
+    {
+        <CreateStudentUserForm StudentId="@StudentId" 
+                              OnSuccess="HandleUserCreated" 
+                              OnCancel="HandleCancelForm" />
+    }
+
+    @if (showLinkUserForm)
+    {
+        <LinkStudentUserForm StudentId="@StudentId" 
+                            OnSuccess="HandleUserLinked" 
+                            OnCancel="HandleCancelForm" />
+    }
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+    [Parameter] public string? LinkedUserId { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
+    [Inject] private IAdminIdentityOrchestrationService IdentityService { get; set; } = null!;
+
+    private bool showCreateUserForm = false;
+    private bool showLinkUserForm = false;
+    private string? linkedUserEmail;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(LinkedUserId))
+        {
+            var user = await IdentityService.GetUserByIdAsync(LinkedUserId);
+            linkedUserEmail = user?.Email;
+        }
+    }
+
+    private void ShowCreateUserForm()
+    {
+        showCreateUserForm = true;
+    }
+
+    private void ShowLinkUserForm()
+    {
+        showLinkUserForm = true;
+    }
+
+    private async Task HandleUserCreated()
+    {
+        showCreateUserForm = false;
+        if (OnRefresh.HasDelegate)
+            await OnRefresh.InvokeAsync();
+    }
+
+    private async Task HandleUserLinked()
+    {
+        showLinkUserForm = false;
+        if (OnRefresh.HasDelegate)
+            await OnRefresh.InvokeAsync();
+    }
+
+    private async Task HandleUnlink()
+    {
+        try
+        {
+            await IdentityService.UnlinkStudentFromUserAsync(StudentId);
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showCreateUserForm = false;
+        showLinkUserForm = false;
+    }
+}
+
+
+
+

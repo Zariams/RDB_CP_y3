@@ -1,0 +1,136 @@
+@using ApplicationLayer.DTOs.Public
+
+<div class="editable-curriculum-node" data-level="@Level">
+    <div class="editable-curriculum-node-content @(IsExpanded ? "expanded" : "")">
+        @if (HasChildren)
+        {
+            <button class="node-toggle" @onclick="ToggleExpand">
+                <i class="fas @(IsExpanded ? "fa-chevron-down" : "fa-chevron-right")"></i>
+            </button>
+        }
+        else
+        {
+            <span class="node-spacer"></span>
+        }
+        <div class="node-info">
+            <i class="fas @GetTypeIcon(Node.Type) node-icon"></i>
+            <span class="node-name">@Node.Name</span>
+            <span class="node-type">(@GetTypeLabel(Node.Type))</span>
+            @if (Node.Type == "дисципліна" && Node.PlannedHours.HasValue)
+            {
+                <span class="planned-hours">@Node.PlannedHours год.</span>
+            }
+        </div>
+        <div class="node-actions">
+            <button class="btn-icon btn-add" @onclick="() => HandleAddChild()" title="Додати дочірній">
+                <i class="fas fa-plus"></i>
+            </button>
+            <button class="btn-icon btn-edit" @onclick="() => HandleEdit()" title="Редагувати">
+                <i class="fas fa-edit"></i>
+            </button>
+            <button class="btn-icon btn-delete" @onclick="() => HandleDelete()" title="Видалити">
+                <i class="fas fa-trash"></i>
+            </button>
+        </div>
+    </div>
+    @if (IsExpanded && HasChildren)
+    {
+        <div class="node-children">
+            @foreach (var child in GetChildren())
+            {
+                <EditableCurriculumTreeNode Node="child" Level="@(Level + 1)" 
+                                             OnEdit="OnEdit" 
+                                             OnDelete="OnDelete" 
+                                             OnAddChild="OnAddChild" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CurriculumNodeDto Node { get; set; } = null!;
+
+    [Parameter]
+    public int Level { get; set; }
+
+    [Parameter]
+    public EventCallback<CurriculumNodeDto> OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<CurriculumNodeDto> OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback<CurriculumNodeDto> OnAddChild { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<CurriculumNodeDto>? AllNodes { get; set; }
+
+    private bool IsExpanded { get; set; }
+
+    protected override void OnInitialized()
+    {
+        IsExpanded = false;
+    }
+
+    private void ToggleExpand()
+    {
+        IsExpanded = !IsExpanded;
+    }
+
+    private bool HasChildren => AllNodes != null && AllNodes.Any(n => n.ParentId == Node.Id);
+
+    private IReadOnlyList<CurriculumNodeDto> GetChildren()
+    {
+        if (AllNodes == null)
+            return Array.Empty<CurriculumNodeDto>();
+        
+        return AllNodes.Where(n => n.ParentId == Node.Id).ToList();
+    }
+
+    private void HandleAddChild()
+    {
+        if (OnAddChild.HasDelegate)
+            OnAddChild.InvokeAsync(Node);
+    }
+
+    private void HandleEdit()
+    {
+        if (OnEdit.HasDelegate)
+            OnEdit.InvokeAsync(Node);
+    }
+
+    private void HandleDelete()
+    {
+        if (OnDelete.HasDelegate)
+            OnDelete.InvokeAsync(Node);
+    }
+
+    private string GetTypeIcon(string type)
+    {
+        return type switch
+        {
+            "рік набору" => "fa-calendar-alt",
+            "семестр" => "fa-book-open",
+            "спеціальність" => "fa-graduation-cap",
+            "дисципліна" => "fa-book",
+            _ => "fa-folder"
+        };
+    }
+
+    private string GetTypeLabel(string type)
+    {
+        return type switch
+        {
+            "рік набору" => "Рік набору",
+            "семестр" => "Семестр",
+            "спеціальність" => "Спеціальність",
+            "дисципліна" => "Дисципліна",
+            _ => type
+        };
+    }
+}
+
+
+
+

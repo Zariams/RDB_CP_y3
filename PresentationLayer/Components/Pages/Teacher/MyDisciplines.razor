@@ -1,0 +1,185 @@
+@page "/teacher/disciplines"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>Мої дисципліни - Система управління навчальним процесом</PageTitle>
+
+<div class="my-disciplines-page">
+    <div class="page-header">
+        <h1>Мої дисципліни</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <!-- Filter Panel -->
+        <div class="filter-panel">
+            <div class="filter-group">
+                <label>Фільтр за роллю:</label>
+                <select class="form-control" value="@selectedRole" @onchange="OnRoleFilterChanged">
+                    <option value="">Всі ролі</option>
+                    <option value="лектор">Лектор</option>
+                    <option value="практик">Практик</option>
+                    <option value="асистент лектора">Асистент лектора</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Пошук:</label>
+                <input type="text" class="form-control" placeholder="Назва дисципліни..." 
+                       value="@searchQuery" @oninput="OnSearchChanged" />
+            </div>
+        </div>
+
+        <!-- Disciplines List -->
+        <div class="disciplines-container">
+            @if (filteredDisciplines.Any())
+            {
+                <div class="disciplines-grid">
+                    @foreach (var discipline in filteredDisciplines)
+                    {
+                        <div class="discipline-card">
+                            <div class="discipline-header">
+                                <a href="/teacher/discipline/@discipline.DisciplineId" class="discipline-link">
+                                    <h3>@discipline.DisciplineName</h3>
+                                </a>
+                                <span class="role-badge @GetRoleClass(discipline.Role)">@discipline.Role</span>
+                            </div>
+                            <div class="discipline-actions">
+                                <a href="/teacher/discipline/@discipline.DisciplineId" class="btn btn-primary btn-sm">
+                                    Управління контентом
+                                </a>
+                                <a href="/teacher/discipline/@discipline.DisciplineId/dashboard" class="btn btn-secondary btn-sm">
+                                    Панель дисципліни
+                                </a>
+                                <a href="/teacher/submissions?disciplineId=@discipline.DisciplineId" class="btn btn-link btn-sm">
+                                    Черга подань
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>Немає призначених дисциплін</p>
+                    @if (!string.IsNullOrEmpty(selectedRole) || !string.IsNullOrWhiteSpace(searchQuery))
+                    {
+                        <p class="empty-hint">Спробуйте змінити фільтри</p>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private ITeacherRosterQueriesAppService RosterService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+
+    private IReadOnlyList<TeacherDisciplineListItemDto> disciplines = Array.Empty<TeacherDisciplineListItemDto>();
+    private IReadOnlyList<TeacherDisciplineListItemDto> filteredDisciplines = Array.Empty<TeacherDisciplineListItemDto>();
+    private bool isLoading = true;
+    private string selectedRole = string.Empty;
+    private string searchQuery = string.Empty;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplines();
+    }
+
+    private async Task LoadDisciplines()
+    {
+        try
+        {
+            isLoading = true;
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            // Check if user is in Teacher role
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Ваш обліковий запис не пов'язаний з записом викладача. Зверніться до адміністратора для налаштування облікового запису.";
+                return;
+            }
+
+            disciplines = await RosterService.GetMyDisciplinesAsync(teacherId, CancellationToken.None);
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Помилка завантаження дисциплін: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OnRoleFilterChanged(ChangeEventArgs e)
+    {
+        selectedRole = e.Value?.ToString() ?? string.Empty;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void OnSearchChanged(ChangeEventArgs e)
+    {
+        searchQuery = e.Value?.ToString() ?? string.Empty;
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        var filtered = disciplines.AsEnumerable();
+
+        // Apply role filter
+        if (!string.IsNullOrEmpty(selectedRole))
+        {
+            filtered = filtered.Where(d => d.Role.Equals(selectedRole, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Apply search filter
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            var query = searchQuery.Trim().ToLowerInvariant();
+            filtered = filtered.Where(d => d.DisciplineName.ToLowerInvariant().Contains(query));
+        }
+
+        filteredDisciplines = filtered.ToList();
+    }
+
+    private string GetRoleClass(string role)
+    {
+        return role switch
+        {
+            "лектор" => "role-lecturer",
+            "практик" => "role-practitioner",
+            "асистент лектора" => "role-assistant",
+            _ => "role-default"
+        };
+    }
+}
+

@@ -1,0 +1,161 @@
+@using ApplicationLayer.DTOs.Admin
+@inject IJSRuntime JSRuntime
+
+<div class="submission-detail-container">
+    <div class="detail-header">
+        <button class="btn btn-secondary" @onclick="HandleBack">
+            <i class="fas fa-arrow-left"></i> Назад до списку
+        </button>
+    </div>
+
+    <div class="detail-content">
+        <div class="detail-section">
+            <h3>Інформація про подання</h3>
+            <div class="detail-grid">
+                <div class="detail-item">
+                    <label>Студент:</label>
+                    <div>
+                        <a href="/admin/students/@Submission.StudentId" class="student-link">
+                            @Submission.StudentName
+                        </a>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <label>Заняття:</label>
+                    <div>@Submission.ClassName</div>
+                </div>
+                <div class="detail-item">
+                    <label>Дисципліна:</label>
+                    <div>@Submission.DisciplineName</div>
+                </div>
+                <div class="detail-item">
+                    <label>Тип подання:</label>
+                    <div>
+                        <span class="badge badge-info">@Submission.SubmissionType</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <label>Дата подання:</label>
+                    <div>@Submission.SubmittedAt.ToString("dd.MM.yyyy HH:mm")</div>
+                </div>
+                <div class="detail-item">
+                    <label>Статус:</label>
+                    <div>
+                        @if (Submission.IsGraded)
+                        {
+                            <span class="badge badge-success">Оцінено</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-secondary">Не оцінено</span>
+                        }
+                    </div>
+                </div>
+                @if (Submission.IsGraded)
+                {
+                    <div class="detail-item">
+                        <label>Оцінка:</label>
+                        <div>
+                            <strong>@Submission.Grade</strong>
+                            @if (!string.IsNullOrEmpty(Submission.GradeNational))
+                            {
+                                <span> (@Submission.GradeNational)</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Submission.SubmissionType == "Text" && !string.IsNullOrEmpty(Submission.TextAnswer))
+        {
+            <div class="detail-section">
+                <h3>Текстова відповідь</h3>
+                <div class="text-answer">@Submission.TextAnswer</div>
+            </div>
+        }
+
+        @if (Submission.Attachments != null && Submission.Attachments.Count > 0)
+        {
+            <div class="detail-section">
+                <h3>Файли</h3>
+                <div class="attachments-list">
+                    @foreach (var attachment in Submission.Attachments)
+                    {
+                        <div class="attachment-item">
+                            <div class="attachment-info">
+                                <i class="fas fa-file"></i>
+                                <span>@attachment.FileName</span>
+                                <span class="file-size">(@FormatFileSize(attachment.FileSize))</span>
+                            </div>
+                            <button class="btn btn-primary btn-sm" @onclick="() => DownloadFile(attachment.FilePath, attachment.FileName)">
+                                <i class="fas fa-download"></i> Завантажити
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Submission.Comment))
+        {
+            <div class="detail-section">
+                <h3>Коментар</h3>
+                <div class="comment">@Submission.Comment</div>
+            </div>
+        }
+    </div>
+
+    <div class="detail-actions">
+        <button class="btn btn-primary" @onclick="HandleEdit">
+            <i class="fas fa-edit"></i> Редагувати
+        </button>
+        <button class="btn btn-danger" @onclick="HandleDelete">
+            <i class="fas fa-trash"></i> Видалити
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public SubmissionDetailDto Submission { get; set; } = null!;
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    private async Task HandleBack()
+    {
+        await OnBack.InvokeAsync();
+    }
+
+    private async Task HandleEdit()
+    {
+        await OnEdit.InvokeAsync();
+    }
+
+    private async Task HandleDelete()
+    {
+        await OnDelete.InvokeAsync();
+    }
+
+    private async Task DownloadFile(string filePath, string fileName)
+    {
+        await JSRuntime.InvokeVoidAsync("downloadFile", filePath, fileName);
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB" };
+        double len = bytes;
+        int order = 0;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+}
+
+
+
+

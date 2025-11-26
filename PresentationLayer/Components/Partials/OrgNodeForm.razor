@@ -1,0 +1,218 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(NodeId.HasValue ? "Редагувати організаційну одиницю" : "Додати організаційну одиницю")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="name">Назва <span class="required">*</span></label>
+                    <InputText id="name" @bind-Value="formModel.Name" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Name)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="type">Тип <span class="required">*</span></label>
+                    <InputSelect id="type" @bind-Value="formModel.Type" class="form-control">
+                        <option value="">-- Оберіть тип --</option>
+                        <option value="факультет">Факультет</option>
+                        <option value="кафедра">Кафедра</option>
+                        <option value="спеціальність">Спеціальність</option>
+                        <option value="група">Група</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.Type)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="parentId">Батьківська одиниця</label>
+                    <InputSelect id="parentId" @bind-Value="formModel.ParentId" class="form-control">
+                        <option value="">-- Без батьківської одиниці (корінь) --</option>
+                        @if (availableParents != null)
+                        {
+                            @foreach (var parent in availableParents)
+                            {
+                                <option value="@parent.Id">@parent.Name (@GetTypeLabel(parent.Type))</option>
+                            }
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? NodeId { get; set; }
+    [Parameter] public int? ParentId { get; set; }
+    [Parameter] public string? NodeType { get; set; }
+    [Parameter] public EventCallback<(CreateOrganizationUnitCommand? CreateCommand, UpdateOrganizationUnitCommand? UpdateCommand)> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IOrganizationBrowseAppService OrganizationService { get; set; } = null!;
+
+    private FormModel formModel = new();
+    private IReadOnlyList<OrganizationNodeDto>? availableParents;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var tree = await OrganizationService.GetOrganizationTreeAsync(includeGroups: true);
+        
+        if (NodeId.HasValue)
+        {
+            // Load existing node data for editing
+            var node = FindNodeById(tree, NodeId.Value);
+            if (node != null)
+            {
+                formModel.Name = node.Name;
+                formModel.Type = node.Type;
+                // Find parent ID by searching the tree
+                formModel.ParentId = FindParentId(tree, NodeId.Value);
+            }
+
+            // Load available parents (exclude self and descendants)
+            availableParents = FilterAvailableParents(tree, NodeId.Value);
+        }
+        else
+        {
+            // Create mode
+            if (!string.IsNullOrEmpty(NodeType))
+            {
+                formModel.Type = NodeType;
+            }
+            formModel.ParentId = ParentId;
+
+            // Load available parents
+            availableParents = FlattenTree(tree);
+        }
+    }
+
+    private int? FindParentId(IReadOnlyList<OrganizationNodeDto> nodes, int childId)
+    {
+        foreach (var node in nodes)
+        {
+            foreach (var child in node.Children)
+            {
+                if (child.Id == childId)
+                    return node.Id;
+            }
+            // Recursively search in children
+            var found = FindParentId(node.Children, childId);
+            if (found.HasValue)
+                return found;
+        }
+        return null;
+    }
+
+    private IReadOnlyList<OrganizationNodeDto> FlattenTree(IReadOnlyList<OrganizationNodeDto> nodes)
+    {
+        var result = new List<OrganizationNodeDto>();
+        foreach (var node in nodes)
+        {
+            result.Add(node);
+            result.AddRange(FlattenTree(node.Children));
+        }
+        return result;
+    }
+
+    private OrganizationNodeDto? FindNodeById(IReadOnlyList<OrganizationNodeDto> nodes, int id)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.Id == id)
+                return node;
+            var found = FindNodeById(node.Children, id);
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
+    private IReadOnlyList<OrganizationNodeDto> FilterAvailableParents(IReadOnlyList<OrganizationNodeDto> nodes, int excludeId)
+    {
+        var result = new List<OrganizationNodeDto>();
+        foreach (var node in nodes)
+        {
+            if (node.Id != excludeId && !IsDescendant(node, excludeId))
+            {
+                result.Add(node);
+                // Also add valid children
+                result.AddRange(FilterAvailableParents(node.Children, excludeId));
+            }
+        }
+        return result;
+    }
+
+    private bool IsDescendant(OrganizationNodeDto node, int ancestorId)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child.Id == ancestorId)
+                return true;
+            if (IsDescendant(child, ancestorId))
+                return true;
+        }
+        return false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (NodeId.HasValue)
+        {
+            var updateCommand = new UpdateOrganizationUnitCommand(
+                NodeId.Value,
+                formModel.Name,
+                formModel.ParentId
+            );
+            await OnSave.InvokeAsync((null, updateCommand));
+        }
+        else
+        {
+            var createCommand = new CreateOrganizationUnitCommand(
+                formModel.Name,
+                formModel.ParentId,
+                formModel.Type
+            );
+            await OnSave.InvokeAsync((createCommand, null));
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private string GetTypeLabel(string type)
+    {
+        return type switch
+        {
+            "факультет" => "Факультет",
+            "кафедра" => "Кафедра",
+            "спеціальність" => "Спеціальність",
+            "група" => "Група",
+            _ => type
+        };
+    }
+
+    private class FormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public int? ParentId { get; set; }
+    }
+}
+

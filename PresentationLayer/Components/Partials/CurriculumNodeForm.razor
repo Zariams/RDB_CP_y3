@@ -1,0 +1,233 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(NodeId.HasValue ? "Редагувати елемент навчального плану" : "Додати елемент навчального плану")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                @if (NodeType == "рік набору")
+                {
+                    <div class="form-group">
+                        <label for="name">Назва <span class="required">*</span></label>
+                        <InputText id="name" @bind-Value="formModel.Name" class="form-control" placeholder="Наприклад: 2024-2028" />
+                        <ValidationMessage For="@(() => formModel.Name)" />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="enrollYear">Рік набору</label>
+                        <InputNumber id="enrollYear" @bind-Value="formModel.EnrollYear" class="form-control" />
+                    </div>
+
+                    <input type="hidden" value="@SpecialityId" />
+                }
+                else if (NodeType == "семестр")
+                {
+                    <div class="form-group">
+                        <label for="name">Назва <span class="required">*</span></label>
+                        <InputText id="name" @bind-Value="formModel.Name" class="form-control" placeholder="Наприклад: 1-й курс, Осінній семестр" />
+                        <ValidationMessage For="@(() => formModel.Name)" />
+                    </div>
+
+                    <input type="hidden" value="@ParentId" />
+                }
+                else if (NodeType == "дисципліна")
+                {
+                    <div class="form-group">
+                        <label for="disciplineId">Дисципліна <span class="required">*</span></label>
+                        <InputSelect id="disciplineId" @bind-Value="formModel.DisciplineId" class="form-control">
+                            <option value="0">-- Оберіть дисципліну --</option>
+                            @if (disciplines != null)
+                            {
+                                @foreach (var disc in disciplines)
+                                {
+                                    <option value="@disc.Id">@disc.Name</option>
+                                }
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => formModel.DisciplineId)" />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="plannedHours">Плановані години <span class="required">*</span></label>
+                        <InputNumber id="plannedHours" @bind-Value="formModel.PlannedHours" class="form-control" min="1" />
+                        <ValidationMessage For="@(() => formModel.PlannedHours)" />
+                    </div>
+
+                    <input type="hidden" value="@ParentId" />
+                }
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? NodeId { get; set; }
+    [Parameter] public int? ParentId { get; set; }
+    [Parameter] public string? NodeType { get; set; }
+    [Parameter] public short SpecialityId { get; set; }
+    [Parameter] public EventCallback<(CreateCurriculumPlanCommand?, CreateCurriculumNodeCommand?, UpdateCurriculumPlanCommand?, UpdateCurriculumNodeCommand?)> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IDisciplineCatalogAppService DisciplineService { get; set; } = null!;
+    [Inject] private ICurriculumBrowseAppService CurriculumService { get; set; } = null!;
+
+    private FormModel formModel = new();
+    private List<DisciplineOption>? disciplines;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (NodeType == "дисципліна")
+        {
+            // Load all disciplines
+            var disciplinesResult = await DisciplineService.SearchDisciplinesAsync(null, 1, 1000);
+            disciplines = disciplinesResult.Items.Select(d => new DisciplineOption
+            {
+                Id = d.Id,
+                Name = d.Name
+            }).ToList();
+        }
+
+        if (NodeId.HasValue)
+        {
+            // Load existing node data for editing
+            var curriculum = await CurriculumService.GetCurriculumBySpecialityAsync(SpecialityId);
+            var node = curriculum.FirstOrDefault(n => n.Id == NodeId.Value);
+            if (node != null)
+            {
+                formModel.Name = node.Name;
+                formModel.EnrollYear = node.EnrollYear;
+                formModel.DisciplineId = (short)(node.DisciplineId ?? 0);
+                formModel.PlannedHours = node.PlannedHours;
+            }
+        }
+        else
+        {
+            // Create mode - set defaults
+            formModel.ParentId = ParentId;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (NodeType == "рік набору")
+        {
+            if (NodeId.HasValue)
+            {
+                var command = new UpdateCurriculumPlanCommand(
+                    NodeId.Value,
+                    formModel.Name,
+                    null,
+                    null,
+                    null
+                );
+                await OnSave.InvokeAsync((null, null, command, null));
+            }
+            else
+            {
+                var command = new CreateCurriculumPlanCommand(
+                    formModel.Name,
+                    null,
+                    "рік набору",
+                    SpecialityId,
+                    null,
+                    null,
+                    formModel.EnrollYear
+                );
+                await OnSave.InvokeAsync((command, null, null, null));
+            }
+        }
+        else if (NodeType == "семестр")
+        {
+            if (NodeId.HasValue)
+            {
+                var command = new UpdateCurriculumNodeCommand(
+                    NodeId.Value,
+                    formModel.Name,
+                    ParentId,
+                    null,
+                    null
+                );
+                await OnSave.InvokeAsync((null, null, null, command));
+            }
+            else
+            {
+                var command = new CreateCurriculumNodeCommand(
+                    formModel.Name,
+                    ParentId,
+                    "семестр",
+                    SpecialityId,
+                    null,
+                    null,
+                    null
+                );
+                await OnSave.InvokeAsync((null, command, null, null));
+            }
+        }
+        else if (NodeType == "дисципліна")
+        {
+            if (NodeId.HasValue)
+            {
+                var command = new UpdateCurriculumNodeCommand(
+                    NodeId.Value,
+                    formModel.Name ?? string.Empty,
+                    ParentId,
+                    formModel.PlannedHours,
+                    formModel.DisciplineId > 0 ? formModel.DisciplineId : null
+                );
+                await OnSave.InvokeAsync((null, null, null, command));
+            }
+            else
+            {
+                // Get discipline name for the node name
+                var disciplineName = disciplines?.FirstOrDefault(d => d.Id == formModel.DisciplineId)?.Name ?? "Дисципліна";
+                
+                var command = new CreateCurriculumNodeCommand(
+                    disciplineName,
+                    ParentId,
+                    "дисципліна",
+                    SpecialityId,
+                    formModel.PlannedHours,
+                    formModel.DisciplineId > 0 ? (int)formModel.DisciplineId : null,
+                    null
+                );
+                await OnSave.InvokeAsync((null, command, null, null));
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public int? ParentId { get; set; }
+        public int? EnrollYear { get; set; }
+        public short DisciplineId { get; set; }
+        public int? PlannedHours { get; set; }
+    }
+
+    private class DisciplineOption
+    {
+        public short Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}
+

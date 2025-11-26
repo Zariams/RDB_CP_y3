@@ -1,0 +1,54 @@
+.rating-table-container {
+    overflow-x: auto;
+}
+
+.rating-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.rating-table th,
+.rating-table td {
+    padding: 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.rating-table th {
+    font-weight: 600;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    position: sticky;
+    top: 0;
+}
+
+.rating-table tr:hover {
+    background: var(--bg-hover);
+}
+
+.sort-header {
+    background: none;
+    border: none;
+    color: var(--text-primary);
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    transition: color 0.2s ease;
+}
+
+.sort-header:hover {
+    color: var(--color-primary);
+}
+
+.sort-header i {
+    font-size: 0.875rem;
+    color: var(--color-primary);
+}
+
+
+
+

@@ -1,0 +1,302 @@
+@page "/teacher/discipline/{DisciplineId:int}/class/{ClassId:int}/grade"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>Оцінювання студентів - @(classGradingData?.ClassName ?? "Заняття") - Система управління навчальним процесом</PageTitle>
+
+<div class="class-grading-page">
+    <div class="page-header">
+        <a href="/teacher/discipline/@DisciplineId/dashboard" class="back-link">← Назад до панелі дисципліни</a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+            <button class="btn btn-secondary" @onclick="() => errorMessage = null">Закрити</button>
+        </div>
+    }
+    else if (classGradingData != null)
+    {
+        <div class="grading-content">
+            <!-- Class Header -->
+            <div class="class-header-card">
+                <h1>@classGradingData.ClassName</h1>
+                <p class="discipline-name">@classGradingData.DisciplineName</p>
+                <p class="max-mark">Максимальна оцінка: @classGradingData.MaxMark</p>
+            </div>
+
+            <!-- Students List -->
+            <div class="card students-grading-card">
+                <div class="card-header">
+                    <h2>Список студентів</h2>
+                </div>
+                <div class="card-body">
+                    @if (classGradingData.Students.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="grading-table">
+                                <thead>
+                                    <tr>
+                                        <th>Студент</th>
+                                        <th>Поточна оцінка</th>
+                                        <th>Дата оцінки</th>
+                                        <th>Подання</th>
+                                        <th>Дії</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var student in classGradingData.Students)
+                                    {
+                                        <tr>
+                                            <td>@student.StudentName</td>
+                                            <td>
+                                                @if (student.CurrentMark.HasValue)
+                                                {
+                                                    <span class="mark-badge mark-@GetMarkLevel(student.CurrentMark.Value)">
+                                                        @student.CurrentMark.Value
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="mark-badge mark-none">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (student.EvaluationDate.HasValue)
+                                                {
+                                                    @student.EvaluationDate.Value.ToString("dd.MM.yyyy")
+                                                }
+                                                else
+                                                {
+                                                    <span>—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (student.HasSubmission)
+                                                {
+                                                    <a href="/teacher/submission/@student.SubmissionId" class="btn btn-sm btn-secondary">
+                                                        Переглянути подання
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">Немає подання</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <button class="btn btn-sm btn-primary" @onclick="() => ShowGradeModal(student)">
+                                                    @(student.CurrentMark.HasValue ? "Редагувати" : "Оцінити")
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>Немає студентів для цього заняття</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Grade Modal -->
+        @if (showGradeModal && selectedStudent != null)
+        {
+            <div class="modal-overlay" @onclick="CloseGradeModal">
+                <div class="modal-content" @onclick:stopPropagation="true">
+                    <div class="modal-header">
+                        <h3>@(selectedStudent.CurrentMark.HasValue ? "Редагувати оцінку" : "Оцінити студента")</h3>
+                        <button class="btn-icon" @onclick="CloseGradeModal"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>Студент:</label>
+                            <p>@selectedStudent.StudentName</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Оцінка (0-@classGradingData.MaxMark) *</label>
+                            <input type="number" class="form-control" @bind="gradeMark" min="0" max="@classGradingData.MaxMark" />
+                            @if (!string.IsNullOrEmpty(gradeValidationError))
+                            {
+                                <span class="validation-error">@gradeValidationError</span>
+                            }
+                        </div>
+                        <div class="form-group">
+                            <label>Дата оцінювання:</label>
+                            <input type="date" class="form-control" @bind="evaluationDate" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseGradeModal">Скасувати</button>
+                        <button class="btn btn-primary" @onclick="SaveGrade">Зберегти</button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int DisciplineId { get; set; }
+    [Parameter] public int ClassId { get; set; }
+    [Inject] private ITeacherSubmissionReviewAppService SubmissionService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
+    private ClassGradingDto? classGradingData;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showGradeModal = false;
+    private StudentClassGradingDto? selectedStudent;
+    private int gradeMark = 0;
+    private DateTime evaluationDate = DateTime.UtcNow.Date;
+    private string gradeValidationError = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClassGradingData();
+    }
+
+    private async Task LoadClassGradingData()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = null;
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                isLoading = false;
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор викладача. Будь ласка, увійдіть знову.";
+                isLoading = false;
+                return;
+            }
+
+            classGradingData = await SubmissionService.GetClassGradingAsync(teacherId, DisciplineId, ClassId, CancellationToken.None);
+            
+            if (classGradingData == null)
+            {
+                errorMessage = "Дані про заняття не знайдено.";
+                isLoading = false;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowGradeModal(StudentClassGradingDto student)
+    {
+        selectedStudent = student;
+        gradeMark = student.CurrentMark ?? 0;
+        evaluationDate = student.EvaluationDate ?? DateTime.UtcNow.Date;
+        gradeValidationError = string.Empty;
+        showGradeModal = true;
+    }
+
+    private void CloseGradeModal()
+    {
+        showGradeModal = false;
+        selectedStudent = null;
+        gradeValidationError = string.Empty;
+    }
+
+    private async Task SaveGrade()
+    {
+        try
+        {
+            gradeValidationError = string.Empty;
+
+            if (classGradingData == null || selectedStudent == null)
+            {
+                gradeValidationError = "Дані не знайдено.";
+                return;
+            }
+
+            if (gradeMark < 0 || gradeMark > classGradingData.MaxMark)
+            {
+                gradeValidationError = $"Оцінка повинна бути від 0 до {classGradingData.MaxMark}.";
+                return;
+            }
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор викладача.";
+                return;
+            }
+
+            var recordCmd = new RecordClassMarkCommand
+            {
+                ClassId = ClassId,
+                StudentId = selectedStudent.StudentId,
+                MarkHundred = gradeMark,
+                EvaluationDate = evaluationDate
+            };
+
+            if (selectedStudent.HasSubmission && selectedStudent.SubmissionId.HasValue)
+            {
+                // If there's a submission, use the submission-based grading (which can update existing mark)
+                await SubmissionService.GradeSubmissionAsync(teacherId, selectedStudent.SubmissionId.Value, recordCmd, CancellationToken.None);
+            }
+            else
+            {
+                // Grade without submission
+                await SubmissionService.RecordClassMarkWithoutSubmissionAsync(teacherId, recordCmd, CancellationToken.None);
+            }
+
+            CloseGradeModal();
+            await LoadClassGradingData();
+        }
+        catch (Exception ex)
+        {
+            gradeValidationError = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private string GetMarkLevel(int markHundred)
+    {
+        return markHundred switch
+        {
+            >= 90 => "excellent",
+            >= 75 => "good",
+            >= 60 => "satisfactory",
+            _ => "unsatisfactory"
+        };
+    }
+}
+
+

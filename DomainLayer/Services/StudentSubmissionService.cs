@@ -289,55 +289,110 @@ public class StudentSubmissionService : IStudentSubmissionService
         Expression<Func<StudentSubmission, bool>> predicate,
         CancellationToken cancellationToken)
     {
-        // Use Query() to get IQueryable, then materialize with includes before complex projection
+        // Use Query() to get IQueryable, then project to avoid loading Student navigation property
+        // This prevents EF Core from joining the student table and trying to decrypt encrypted fields
         var submissionsQuery = _submissionRepository.Query()
-            .Where(predicate);
+            .Where(predicate)
+            .Select(s => new
+            {
+                s.Id,
+                s.StudentId,
+                s.ClassId,
+                s.TextAnswer,
+                s.SubmittedAt,
+                ClassDisciplineId = s.Class != null ? s.Class.DisciplineId : (int?)null,
+                ClassName = s.Class != null ? s.Class.Name : null,
+                TopicDisciplineId = s.Class != null && s.Class.Topic != null ? s.Class.Topic.DisciplineId : (int?)null,
+                TopicDisciplineName = s.Class != null && s.Class.Topic != null && s.Class.Topic.Discipline != null ? s.Class.Topic.Discipline.Name : null,
+                ClassDisciplineName = s.Class != null && s.Class.Discipline != null ? s.Class.Discipline.Name : null,
+                ClassMarks = s.ClassMarks.Select(m => new
+                {
+                    m.EvaluationDate,
+                    m.MarkHundred,
+                    TeacherLastName = m.Teacher != null ? m.Teacher.LastName : null,
+                    TeacherFirstName = m.Teacher != null ? m.Teacher.FirstName : null
+                }).ToList(),
+                Attachments = s.Attachments.Select(a => new
+                {
+                    a.Id,
+                    a.FileName,
+                    a.FilePath,
+                    a.ContentType,
+                    a.FileSize
+                }).ToList()
+            });
 
-        // Materialize the query first to load all navigation properties
-        // Note: Navigation properties will be loaded if lazy loading is enabled,
-        // otherwise we may need explicit Includes (but that would require EF Core reference in Domain layer)
-        var submissions = submissionsQuery
+        // Materialize the query (Student navigation property is not included, so no join to student table)
+        var submissions = submissionsQuery.ToList();
+
+        // Get all unique StudentIds from submissions
+        var studentIds = submissions
+            .Select(s => s.StudentId)
+            .Distinct()
             .ToList();
+
+        // Load students separately using ListAsync (which uses raw SQL with AES_DECRYPT)
+        var allStudents = await _studentRepository.ListAsync(cancellationToken);
+        var studentsDict = allStudents
+            .Where(s => studentIds.Contains(s.Id))
+            .ToDictionary(s => s.Id);
 
         // Now do the projection in memory
         var summaries = submissions
-            .Select(submission => new StudentSubmissionSummary(
-                submission.Id,
-                submission.StudentId,
-                submission.ClassId,
-                submission.Class != null
-                    ? submission.Class.DisciplineId ?? (submission.Class.Topic != null ? submission.Class.Topic.DisciplineId : 0)
-                    : 0,
-                submission.Class != null && submission.Class.Discipline != null
-                    ? submission.Class.Discipline.Name
-                    : submission.Class != null && submission.Class.Topic != null && submission.Class.Topic.Discipline != null
-                        ? submission.Class.Topic.Discipline.Name
-                        : string.Empty,
-                submission.Class != null ? submission.Class.Name : string.Empty,
-                submission.Student != null ? submission.Student.GetFullName() : string.Empty,
-                submission.ClassMarks.Any(),
-                submission.ClassMarks
+            .Select(submission =>
+            {
+                // Get student from dictionary instead of navigation property
+                var student = studentsDict.GetValueOrDefault(submission.StudentId);
+                var studentFullName = student != null 
+                    ? (student.GetFullName() ?? $"Студент {submission.StudentId}") 
+                    : $"Студент {submission.StudentId}";
+
+                var disciplineId = submission.ClassDisciplineId ?? submission.TopicDisciplineId ?? 0;
+
+                var disciplineName = submission.ClassDisciplineName ?? submission.TopicDisciplineName ?? string.Empty;
+
+                var className = submission.ClassName ?? string.Empty;
+
+                var hasMarks = submission.ClassMarks.Any();
+                var latestMark = submission.ClassMarks
                     .OrderByDescending(mark => mark.EvaluationDate)
                     .Select(mark => (byte?)mark.MarkHundred)
-                    .FirstOrDefault(),
-                null,
-                submission.ClassMarks
+                    .FirstOrDefault();
+
+                var latestTeacher = submission.ClassMarks
                     .OrderByDescending(mark => mark.EvaluationDate)
-                    .Select(mark => mark.Teacher != null
-                        ? $"{mark.Teacher.LastName} {mark.Teacher.FirstName}"
-                        : null)
-                    .FirstOrDefault(),
-                submission.TextAnswer,
-                submission.Attachments
+                    .Select(mark => 
+                        mark.TeacherLastName != null && mark.TeacherFirstName != null
+                            ? $"{mark.TeacherLastName} {mark.TeacherFirstName}"
+                            : null)
+                    .FirstOrDefault();
+
+                var attachments = submission.Attachments
                     .OrderBy(attachment => attachment.FileName)
                     .Select(attachment => new StudentSubmissionAttachmentInfo(
                         attachment.Id,
                         attachment.FileName,
                         attachment.FilePath,
-                        attachment.ContentType,
+                        attachment.ContentType ?? string.Empty,
                         attachment.FileSize))
-                    .ToList(),
-                submission.SubmittedAt))
+                    .ToList();
+
+                return new StudentSubmissionSummary(
+                    submission.Id,
+                    submission.StudentId,
+                    submission.ClassId,
+                    disciplineId,
+                    disciplineName,
+                    className,
+                    studentFullName,
+                    hasMarks,
+                    latestMark,
+                    null,
+                    latestTeacher,
+                    submission.TextAnswer,
+                    attachments,
+                    submission.SubmittedAt);
+            })
             .OrderByDescending(summary => summary.SubmittedAtUtc)
             .ToList();
 
@@ -442,6 +497,13 @@ public class StudentSubmissionService : IStudentSubmissionService
         throw new DomainException("Class is not associated with a discipline.");
     }
 
+    public async Task<IReadOnlyList<int>> GetEnrolledStudentIdsAsync(int disciplineId, CancellationToken cancellationToken)
+    {
+        var studentIds = await GetStudentsForDisciplineAsync(disciplineId, cancellationToken);
+        return studentIds.ToList();
+    }
+
+
     private async Task<HashSet<int>> GetStudentsForDisciplineAsync(int disciplineId, CancellationToken cancellationToken)
     {
         var plans = await _curriculumPlanRepository.ListAsync(
@@ -453,15 +515,19 @@ public class StudentSubmissionService : IStudentSubmissionService
 
         var studentIds = new HashSet<int>();
 
+        // Load all students using ListAsync (which uses raw SQL with AES_DECRYPT)
+        var allStudents = await _studentRepository.ListAsync(cancellationToken);
+
         foreach (var plan in plans)
         {
-            var students = await _studentRepository.ListAsync(
-                student => student.SpecialityId == plan.SpecialityId && student.EnrollYear == plan.EnrollYear,
-                cancellationToken);
+            // Filter in memory to get only IDs
+            var ids = allStudents
+                .Where(student => student.SpecialityId == plan.SpecialityId && student.EnrollYear == plan.EnrollYear)
+                .Select(student => student.Id);
 
-            foreach (var student in students)
+            foreach (var id in ids)
             {
-                studentIds.Add(student.Id);
+                studentIds.Add(id);
             }
         }
 

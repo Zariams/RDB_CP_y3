@@ -1,0 +1,125 @@
+@using ApplicationLayer.DTOs.Public
+
+<div class="editable-org-node" data-level="@Level">
+    <div class="editable-org-node-content @(IsExpanded ? "expanded" : "")">
+        @if (Node.Children.Count > 0)
+        {
+            <button class="org-node-toggle" @onclick="ToggleExpand">
+                <i class="fas @(IsExpanded ? "fa-chevron-down" : "fa-chevron-right")"></i>
+            </button>
+        }
+        else
+        {
+            <span class="org-node-spacer"></span>
+        }
+        <div class="org-node-info" @onclick="() => HandleSelect()" style="cursor: pointer;">
+            <i class="fas @GetTypeIcon(Node.Type) org-node-icon"></i>
+            <span class="org-node-name">@Node.Name</span>
+            <span class="org-node-type">(@GetTypeLabel(Node.Type))</span>
+        </div>
+        <div class="org-node-actions">
+            <button class="btn-icon btn-add" @onclick="() => HandleAddChild()" title="Додати дочірній">
+                <i class="fas fa-plus"></i>
+            </button>
+            <button class="btn-icon btn-edit" @onclick="() => HandleEdit()" title="Редагувати">
+                <i class="fas fa-edit"></i>
+            </button>
+            <button class="btn-icon btn-delete" @onclick="() => HandleDelete()" title="Видалити">
+                <i class="fas fa-trash"></i>
+            </button>
+        </div>
+    </div>
+    @if (IsExpanded && Node.Children.Count > 0)
+    {
+        <div class="org-node-children">
+            @foreach (var child in Node.Children)
+            {
+                <EditableOrgTreeNode Node="child" Level="@(Level + 1)" 
+                                     OnEdit="OnEdit" 
+                                     OnDelete="OnDelete" 
+                                     OnAddChild="OnAddChild" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public OrganizationNodeDto Node { get; set; } = null!;
+
+    [Parameter]
+    public int Level { get; set; }
+
+    [Parameter]
+    public EventCallback<OrganizationNodeDto> OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<OrganizationNodeDto> OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback<OrganizationNodeDto> OnAddChild { get; set; }
+
+    [Parameter]
+    public EventCallback<OrganizationNodeDto> OnSelect { get; set; }
+
+    private bool IsExpanded { get; set; }
+
+    protected override void OnInitialized()
+    {
+        IsExpanded = false;
+    }
+
+    private void ToggleExpand()
+    {
+        IsExpanded = !IsExpanded;
+    }
+
+    private void HandleAddChild()
+    {
+        if (OnAddChild.HasDelegate)
+            OnAddChild.InvokeAsync(Node);
+    }
+
+    private void HandleEdit()
+    {
+        if (OnEdit.HasDelegate)
+            OnEdit.InvokeAsync(Node);
+    }
+
+    private void HandleDelete()
+    {
+        if (OnDelete.HasDelegate)
+            OnDelete.InvokeAsync(Node);
+    }
+
+    private void HandleSelect()
+    {
+        if (OnSelect.HasDelegate)
+            OnSelect.InvokeAsync(Node);
+    }
+
+    private string GetTypeIcon(string type)
+    {
+        return type switch
+        {
+            "факультет" => "fa-university",
+            "кафедра" => "fa-building",
+            "спеціальність" => "fa-graduation-cap",
+            "група" => "fa-users",
+            _ => "fa-folder"
+        };
+    }
+
+    private string GetTypeLabel(string type)
+    {
+        return type switch
+        {
+            "факультет" => "Факультет",
+            "кафедра" => "Кафедра",
+            "спеціальність" => "Спеціальність",
+            "група" => "Група",
+            _ => type
+        };
+    }
+}
+

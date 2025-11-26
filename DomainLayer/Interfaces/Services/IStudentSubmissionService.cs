@@ -28,6 +28,8 @@ public interface IStudentSubmissionService
 
     Task<IReadOnlyList<ClassAssignmentSummary>> GetPendingClassesForStudentAsync(int studentId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassAssignmentSummary>> GetPendingClassesForStudentByDisciplineAsync(int studentId, int disciplineId, CancellationToken cancellationToken = default);
+    
+    Task<IReadOnlyList<int>> GetEnrolledStudentIdsAsync(int disciplineId, CancellationToken cancellationToken = default);
 }
 
 

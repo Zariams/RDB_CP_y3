@@ -3,6 +3,8 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.Extensions.Logging
+@using ApplicationLayer.DTOs.Student
+@using ClassMarkDto = ApplicationLayer.DTOs.Student.ClassMarkDto
 @attribute [Authorize(Roles = "Student")]
 
 <PageTitle>@(classNode?.ClassName ?? "Заняття") - Система управління навчальним процесом</PageTitle>

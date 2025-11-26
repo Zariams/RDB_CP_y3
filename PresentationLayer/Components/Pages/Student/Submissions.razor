@@ -2,6 +2,7 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.WebUtilities
+@using ApplicationLayer.DTOs.Student
 @attribute [Authorize(Roles = "Student")]
 
 <PageTitle>Мої подання - Система управління навчальним процесом</PageTitle>
@@ -181,7 +182,7 @@
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
 
-    private PagedResult<StudentSubmissionListItemDto>? submissionsResult;
+    private ApplicationLayer.DTOs.Student.PagedResult<StudentSubmissionListItemDto>? submissionsResult;
     private IReadOnlyList<StudentDisciplineListItemDto> availableDisciplines = Array.Empty<StudentDisciplineListItemDto>();
     private SubmissionFilter filter = new() { Page = 1, PageSize = 20 };
     private bool isLoading = true;

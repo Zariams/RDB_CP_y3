@@ -1,0 +1,175 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="history-table-container">
+    <div class="filters-section">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label>Студент (ID): <span class="required">*</span></label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID студента" 
+                       value="@studentId" 
+                       @oninput="HandleStudentIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Заняття (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID заняття" 
+                       value="@(classId?.ToString() ?? "")" 
+                       @oninput="HandleClassIdInput" />
+            </div>
+            <div class="filter-group">
+                <label>Дисципліна (ID):</label>
+                <input type="number" class="form-control filter-input" 
+                       placeholder="ID дисципліни" 
+                       value="@(disciplineId?.ToString() ?? "")" 
+                       @oninput="HandleDisciplineIdInput" />
+            </div>
+            <div class="filter-actions">
+                <button class="btn btn-primary" @onclick="ApplyFilters">Застосувати</button>
+                <button class="btn btn-secondary" @onclick="ResetFilters">Скинути</button>
+            </div>
+        </div>
+    </div>
+
+    @if (History != null && History.Count > 0)
+    {
+        <table class="history-table">
+            <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Заняття/Дисципліна</th>
+                    <th>Операція</th>
+                    <th>Стара оцінка</th>
+                    <th>Нова оцінка</th>
+                    <th>Стара дата</th>
+                    <th>Нова дата</th>
+                    <th>Час зміни</th>
+                    <th>Викладач</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in History)
+                {
+                    <tr>
+                        <td>
+                            <a href="/admin/students/@entry.StudentId" class="student-link">
+                                @entry.StudentName
+                            </a>
+                        </td>
+                        <td>
+                            @if (entry.ClassName != null)
+                            {
+                                <span>@entry.ClassName</span>
+                            }
+                            else if (entry.DisciplineName != null)
+                            {
+                                <span>@entry.DisciplineName</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="badge badge-@GetOperationBadgeClass(entry.OperationType)">
+                                @entry.OperationType
+                            </span>
+                        </td>
+                        <td>@(entry.OldMarkHundred?.ToString() ?? "-")</td>
+                        <td>@(entry.NewMarkHundred?.ToString() ?? "-")</td>
+                        <td>@(entry.OldEvaluationDate?.ToString("dd.MM.yyyy") ?? "-")</td>
+                        <td>@(entry.NewEvaluationDate?.ToString("dd.MM.yyyy") ?? "-")</td>
+                        <td>@entry.ModifiedTime.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>@(entry.ModifierTeacherName ?? "-")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="empty-message">Немає записів історії змін</p>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<MarkLogEntryDto>? History { get; set; }
+    [Parameter] public Func<int?, int?, int?, Task>? OnFilter { get; set; }
+
+    private int? studentId;
+    private int? classId;
+    private int? disciplineId;
+
+    private void HandleStudentIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            studentId = null;
+        }
+        else if (int.TryParse(value, out var id))
+        {
+            studentId = id;
+        }
+    }
+
+    private void HandleClassIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            classId = null;
+        }
+        else if (int.TryParse(value, out var id))
+        {
+            classId = id;
+        }
+    }
+
+    private void HandleDisciplineIdInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            disciplineId = null;
+        }
+        else if (int.TryParse(value, out var id))
+        {
+            disciplineId = id;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        if (OnFilter != null && studentId.HasValue)
+        {
+            await OnFilter(studentId, classId, disciplineId);
+        }
+    }
+
+    private async Task ResetFilters()
+    {
+        studentId = null;
+        classId = null;
+        disciplineId = null;
+        if (OnFilter != null)
+        {
+            await OnFilter(null, null, null);
+        }
+    }
+
+    private string GetOperationBadgeClass(string operationType)
+    {
+        return operationType.ToUpper() switch
+        {
+            "INSERT" => "success",
+            "UPDATE" => "warning",
+            "DELETE" => "error",
+            _ => "secondary"
+        };
+    }
+}
+
+
+
+

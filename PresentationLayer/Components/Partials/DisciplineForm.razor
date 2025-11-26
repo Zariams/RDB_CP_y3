@@ -1,0 +1,104 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(DisciplineId.HasValue ? "Редагувати дисципліну" : "Додати дисципліну")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="name">Назва <span class="required">*</span></label>
+                    <InputText id="name" @bind-Value="formModel.Name" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Name)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="controlType">Тип контролю <span class="required">*</span></label>
+                    <InputSelect id="controlType" @bind-Value="formModel.ControlType" class="form-control">
+                        <option value="">-- Оберіть тип контролю --</option>
+                        <option value="залік">Залік</option>
+                        <option value="діф. залік">Диференційований залік</option>
+                        <option value="екзамен">Екзамен</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.ControlType)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public short? DisciplineId { get; set; }
+    [Parameter] public Func<CreateDisciplineCommand?, UpdateDisciplineCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IDisciplineCatalogAppService DisciplineService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (DisciplineId.HasValue)
+        {
+            // Load existing discipline data
+            var discipline = await DisciplineService.GetDisciplineByIdAsync(DisciplineId.Value);
+            if (discipline != null)
+            {
+                formModel.Name = discipline.Name;
+                formModel.ControlType = discipline.ControlType;
+            }
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null)
+        {
+            if (DisciplineId.HasValue)
+            {
+                var command = new UpdateDisciplineCommand(
+                    DisciplineId.Value,
+                    formModel.Name,
+                    formModel.ControlType
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new CreateDisciplineCommand(
+                    formModel.Name,
+                    formModel.ControlType
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string ControlType { get; set; } = string.Empty;
+    }
+}
+
+
+
+

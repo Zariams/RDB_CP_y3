@@ -1,0 +1,111 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="class-manager">
+    @if (Classes != null && Classes.Count > 0)
+    {
+        @foreach (var topic in Topics.OrderBy(t => t.OrderNumber))
+        {
+            var topicClasses = Classes.Where(c => c.TopicId == topic.Id).ToList();
+            @if (topicClasses.Any())
+            {
+                <div class="topic-classes-group">
+                    <h3>@topic.Name</h3>
+                    <table class="classes-table">
+                        <thead>
+                            <tr>
+                                <th>Назва</th>
+                                <th>Тип</th>
+                                <th>Макс. оцінка</th>
+                                <th style="width: 150px;">Дії</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var classItem in topicClasses)
+                            {
+                                <tr>
+                                    <td>@classItem.Name</td>
+                                    <td>@GetClassTypeLabel(classItem.ClassType)</td>
+                                    <td>@classItem.MaxMark</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn-icon btn-edit" @onclick="() => HandleEdit(classItem)" title="Редагувати">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button class="btn-icon btn-delete" @onclick="() => HandleDelete(classItem)" title="Видалити">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    }
+    else
+    {
+        <p class="empty-message">Немає занять</p>
+    }
+</div>
+
+@code {
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public IReadOnlyList<TopicItem> Topics { get; set; } = Array.Empty<TopicItem>();
+    [Parameter] public IReadOnlyList<ClassItem> Classes { get; set; } = Array.Empty<ClassItem>();
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public EventCallback<ClassItem> OnEdit { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private async Task HandleEdit(ClassItem classItem)
+    {
+        if (OnEdit.HasDelegate)
+            await OnEdit.InvokeAsync(classItem);
+    }
+
+    private async Task HandleDelete(ClassItem classItem)
+    {
+        try
+        {
+            await AdminCatalogService.DeleteClassAsync(classItem.Id);
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    private string GetClassTypeLabel(string classType)
+    {
+        return classType switch
+        {
+            "лекція" => "Лекція",
+            "практика" => "Практика",
+            "семінар" => "Семінар",
+            "тест" => "Тест",
+            "мкр" => "МКР",
+            _ => classType
+        };
+    }
+
+    public class TopicItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+
+    public class ClassItem
+    {
+        public int Id { get; set; }
+        public int TopicId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string ClassType { get; set; } = string.Empty;
+        public byte MaxMark { get; set; }
+    }
+}
+

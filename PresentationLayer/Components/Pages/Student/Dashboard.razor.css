@@ -144,6 +144,17 @@
     color: var(--text-secondary);
 }
 
+.mark-class-link {
+    text-decoration: none;
+    color: inherit;
+    display: inline-block;
+}
+
+.mark-class-link:hover .mark-class {
+    color: var(--primary-color, #007bff);
+    text-decoration: underline;
+}
+
 .mark-value {
     display: flex;
     gap: 0.5rem;

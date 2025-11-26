@@ -1,0 +1,73 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Відрахувати студента</h3>
+        </div>
+        <div class="modal-body">
+            <div class="warning-box">
+                <i class="fas fa-exclamation-triangle"></i>
+                <p><strong>Увага!</strong> Ця дія є незворотною. Студент буде відрахований з навчального закладу.</p>
+            </div>
+            <p class="student-name"><strong>Студент:</strong> @StudentName</p>
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="expelledAt">Дата відрахування <span class="required">*</span></label>
+                    <InputDate id="expelledAt" @bind-Value="formModel.ExpelledAt" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.ExpelledAt)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="reason">Причина відрахування <span class="required">*</span></label>
+                    <InputTextArea id="reason" @bind-Value="formModel.Reason" class="form-control" rows="4" />
+                    <ValidationMessage For="@(() => formModel.Reason)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-user-times"></i> Відрахувати
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+    [Parameter] public string StudentName { get; set; } = string.Empty;
+    [Parameter] public Func<int, DateTime, string, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private FormModel formModel = new() { ExpelledAt = DateTime.Today };
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null && !string.IsNullOrWhiteSpace(formModel.Reason))
+        {
+            await OnSave(StudentId, formModel.ExpelledAt, formModel.Reason);
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public DateTime ExpelledAt { get; set; }
+        public string Reason { get; set; } = string.Empty;
+    }
+}
+
+
+
+

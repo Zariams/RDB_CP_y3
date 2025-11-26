@@ -1,0 +1,123 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.Services.Public
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(EditingRole != null ? "Редагувати призначення" : "Призначити до дисципліни")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="disciplineId">Дисципліна <span class="required">*</span></label>
+                    @if (isLoadingDisciplines)
+                    {
+                        <p>Завантаження дисциплін...</p>
+                    }
+                    else
+                    {
+                        <InputSelect id="disciplineId" @bind-Value="formModel.DisciplineId" class="form-control" disabled="@(EditingRole != null)">
+                            <option value="0">-- Оберіть дисципліну --</option>
+                            @foreach (var discipline in disciplines)
+                            {
+                                <option value="@discipline.Id">@discipline.Name</option>
+                            }
+                        </InputSelect>
+                    }
+                    <ValidationMessage For="@(() => formModel.DisciplineId)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="role">Роль <span class="required">*</span></label>
+                    <InputSelect id="role" @bind-Value="formModel.Role" class="form-control">
+                        <option value="">-- Оберіть роль --</option>
+                        <option value="лектор">Лектор</option>
+                        <option value="практик">Практик</option>
+                        <option value="асистент лектора">Асистент лектора</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.Role)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int TeacherId { get; set; }
+    [Parameter] public TeacherDisciplineRoleDto? EditingRole { get; set; }
+    [Parameter] public Func<AssignTeacherToDisciplineCommand?, UpdateTeacherDisciplineRoleCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IDisciplineCatalogAppService DisciplineService { get; set; } = null!;
+
+    private FormModel formModel = new();
+    private List<DisciplineListItemDto> disciplines = new();
+    private bool isLoadingDisciplines = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load all disciplines
+        var result = await DisciplineService.SearchDisciplinesAsync(null, 1, 1000);
+        disciplines = result.Items.ToList();
+        isLoadingDisciplines = false;
+
+        if (EditingRole != null)
+        {
+            formModel.DisciplineId = EditingRole.DisciplineId;
+            formModel.Role = EditingRole.Role;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null && formModel.DisciplineId > 0)
+        {
+            if (EditingRole != null)
+            {
+                var command = new UpdateTeacherDisciplineRoleCommand(
+                    TeacherId,
+                    formModel.DisciplineId,
+                    formModel.Role
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new AssignTeacherToDisciplineCommand(
+                    TeacherId,
+                    formModel.DisciplineId,
+                    formModel.Role
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public int DisciplineId { get; set; }
+        public string Role { get; set; } = string.Empty;
+    }
+}
+
+
+
+

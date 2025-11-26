@@ -266,7 +266,8 @@ namespace PresentationLayer
                 async (int submissionId, int attachmentId, 
                     DomainLayer.Interfaces.IUnitOfWork unitOfWork,
                     IFileStorageService fileStorage,
-                    System.Security.Claims.ClaimsPrincipal user) =>
+                    System.Security.Claims.ClaimsPrincipal user,
+                    IAuthorizationService authService) =>
                 {
                     var attachment = await unitOfWork.StudentSubmissionAttachments.GetByIdAsync(attachmentId, CancellationToken.None);
                     if (attachment == null || attachment.SubmissionId != submissionId)
@@ -274,7 +275,7 @@ namespace PresentationLayer
                         return Results.NotFound();
                     }
 
-                    // Verify the user owns the submission
+                    // Verify the user owns the submission OR is a teacher who can view it
                     var submission = await unitOfWork.StudentSubmissions.GetByIdAsync(submissionId, CancellationToken.None);
                     if (submission == null)
                     {
@@ -282,7 +283,23 @@ namespace PresentationLayer
                     }
 
                     var studentIdClaim = user.FindFirst("StudentId");
-                    if (studentIdClaim == null || !int.TryParse(studentIdClaim.Value, out var studentId) || submission.StudentId != studentId)
+                    var teacherIdClaim = user.FindFirst("TeacherId");
+
+                    bool isStudentOwner = studentIdClaim != null && int.TryParse(studentIdClaim.Value, out var studentId) && submission.StudentId == studentId;
+                    bool isTeacherAuthorized = false;
+
+                    if (teacherIdClaim != null && int.TryParse(teacherIdClaim.Value, out var teacherId))
+                    {
+                        // Check if teacher can view/grade submissions for this discipline
+                        int disciplineId = submission.Class?.DisciplineId ?? (submission.Class?.Topic?.DisciplineId ?? 0);
+                        if (disciplineId != 0)
+                        {
+                            var authResult = await authService.AuthorizeAsync(user, disciplineId, "TeacherCanViewAndGradeSubmission");
+                            isTeacherAuthorized = authResult.Succeeded;
+                        }
+                    }
+
+                    if (!isStudentOwner && !isTeacherAuthorized)
                     {
                         return Results.Forbid();
                     }
@@ -291,6 +308,151 @@ namespace PresentationLayer
                     {
                         var stream = await fileStorage.OpenReadAsync(attachment.FilePath, CancellationToken.None);
                         return Results.File(stream, attachment.ContentType, attachment.FileName);
+                    }
+                    catch (System.IO.FileNotFoundException)
+                    {
+                        return Results.NotFound();
+                    }
+                })
+                .RequireAuthorization();
+
+            // Class resource download endpoint
+            app.MapGet("/api/classresources/{resourceId:int}/download",
+                async (int resourceId,
+                    DomainLayer.Interfaces.IUnitOfWork unitOfWork,
+                    IFileStorageService fileStorage,
+                    Microsoft.AspNetCore.Authorization.IAuthorizationService authorizationService,
+                    System.Security.Claims.ClaimsPrincipal user) =>
+                {
+                    var resource = await unitOfWork.ClassResources.GetByIdAsync(resourceId, CancellationToken.None);
+                    if (resource == null || string.IsNullOrEmpty(resource.FilePath))
+                    {
+                        return Results.NotFound();
+                    }
+
+                    // Determine discipline ID for authorization
+                    int disciplineId = 0;
+                    if (resource.ClassId.HasValue)
+                    {
+                        var classSession = await unitOfWork.ClassSessions.GetByIdAsync(resource.ClassId.Value, CancellationToken.None);
+                        if (classSession != null)
+                        {
+                            disciplineId = classSession.DisciplineId ?? (classSession.Topic != null ? classSession.Topic.DisciplineId : 0);
+                        }
+                    }
+                    else if (resource.TopicId.HasValue)
+                    {
+                        var topic = await unitOfWork.Topics.GetByIdAsync(resource.TopicId.Value, CancellationToken.None);
+                        if (topic != null)
+                        {
+                            disciplineId = topic.DisciplineId;
+                        }
+                    }
+
+                    if (disciplineId == 0)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    // Authorize teacher access
+                    var authResult = await authorizationService.AuthorizeAsync(user, disciplineId, "TeacherOwnsDiscipline");
+                    if (!authResult.Succeeded)
+                    {
+                        return Results.Forbid();
+                    }
+
+                    try
+                    {
+                        var stream = await fileStorage.OpenReadAsync(resource.FilePath, CancellationToken.None);
+                        // Extract original filename with extension from FilePath
+                        var fileName = resource.DisplayName;
+                        if (!string.IsNullOrEmpty(resource.FilePath))
+                        {
+                            var fileInfo = new System.IO.FileInfo(resource.FilePath);
+                            if (!string.IsNullOrEmpty(fileInfo.Extension))
+                            {
+                                // If DisplayName doesn't have extension, add it from FilePath
+                                if (!fileName.EndsWith(fileInfo.Extension, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    fileName = fileName + fileInfo.Extension;
+                                }
+                            }
+                        }
+                        return Results.File(stream, resource.ContentType ?? "application/octet-stream", fileName);
+                    }
+                    catch (System.IO.FileNotFoundException)
+                    {
+                        return Results.NotFound();
+                    }
+                })
+                .RequireAuthorization();
+
+            // Student resource download endpoint (alias for /api/classresources)
+            app.MapGet("/api/resources/{resourceId:int}/download",
+                async (int resourceId,
+                    DomainLayer.Interfaces.IUnitOfWork unitOfWork,
+                    IFileStorageService fileStorage,
+                    Microsoft.AspNetCore.Authorization.IAuthorizationService authorizationService,
+                    System.Security.Claims.ClaimsPrincipal user) =>
+                {
+                    var resource = await unitOfWork.ClassResources.GetByIdAsync(resourceId, CancellationToken.None);
+                    if (resource == null || string.IsNullOrEmpty(resource.FilePath))
+                    {
+                        return Results.NotFound();
+                    }
+
+                    // Determine discipline ID for authorization
+                    int disciplineId = 0;
+                    if (resource.ClassId.HasValue)
+                    {
+                        var classSession = await unitOfWork.ClassSessions.GetByIdAsync(resource.ClassId.Value, CancellationToken.None);
+                        if (classSession != null)
+                        {
+                            disciplineId = classSession.DisciplineId ?? (classSession.Topic != null ? classSession.Topic.DisciplineId : 0);
+                        }
+                    }
+                    else if (resource.TopicId.HasValue)
+                    {
+                        var topic = await unitOfWork.Topics.GetByIdAsync(resource.TopicId.Value, CancellationToken.None);
+                        if (topic != null)
+                        {
+                            disciplineId = topic.DisciplineId;
+                        }
+                    }
+
+                    if (disciplineId == 0)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    // Try student authorization first, then teacher
+                    var studentAuthResult = await authorizationService.AuthorizeAsync(user, resourceId, "StudentCanDownloadClassResource");
+                    if (!studentAuthResult.Succeeded)
+                    {
+                        // Fallback to teacher authorization
+                        var teacherAuthResult = await authorizationService.AuthorizeAsync(user, disciplineId, "TeacherOwnsDiscipline");
+                        if (!teacherAuthResult.Succeeded)
+                        {
+                            return Results.Forbid();
+                        }
+                    }
+
+                    try
+                    {
+                        var stream = await fileStorage.OpenReadAsync(resource.FilePath, CancellationToken.None);
+                        var fileName = resource.DisplayName;
+                        if (!string.IsNullOrEmpty(resource.FilePath))
+                        {
+                            var fileInfo = new System.IO.FileInfo(resource.FilePath);
+                            if (!string.IsNullOrEmpty(fileInfo.Extension))
+                            {
+                                if (!fileName.EndsWith(fileInfo.Extension, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    fileName = fileName + fileInfo.Extension;
+                                }
+                            }
+                        }
+                        return Results.File(stream, resource.ContentType ?? "application/octet-stream", fileName);
                     }
                     catch (System.IO.FileNotFoundException)
                     {

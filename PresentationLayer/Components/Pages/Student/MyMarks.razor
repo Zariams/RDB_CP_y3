@@ -3,6 +3,8 @@
 @using Microsoft.AspNetCore.Authorization
 @using ApplicationLayer.Services.Student
 @using ApplicationLayer.DTOs.Student
+@using ClassMarkDto = ApplicationLayer.DTOs.Student.ClassMarkDto
+@using DisciplineMarkDto = ApplicationLayer.DTOs.Student.DisciplineMarkDto
 @attribute [Authorize(Roles = "Student")]
 
 <PageTitle>Мої оцінки - Система управління навчальним процесом</PageTitle>

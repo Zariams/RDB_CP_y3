@@ -1,0 +1,134 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="resource-manager">
+    @if (Resources != null && Resources.Count > 0)
+    {
+        <table class="resources-table">
+            <thead>
+                <tr>
+                    <th>Назва</th>
+                    <th>Тип</th>
+                    <th>Прив'язка</th>
+                    <th>Ресурс</th>
+                    <th style="width: 150px;">Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var resource in Resources)
+                {
+                    <tr>
+                        <td>@resource.DisplayName</td>
+                        <td>@GetResourceTypeLabel(resource.ResourceType)</td>
+                        <td>
+                            @if (resource.ClassId.HasValue)
+                            {
+                                var classItem = Classes.FirstOrDefault(c => c.Id == resource.ClassId.Value);
+                                <span>Заняття: @(classItem?.Name ?? "N/A")</span>
+                            }
+                            else if (resource.TopicId.HasValue)
+                            {
+                                var topicItem = Topics.FirstOrDefault(t => t.Id == resource.TopicId.Value);
+                                <span>Тема: @(topicItem?.Name ?? "N/A")</span>
+                            }
+                        </td>
+                        <td>
+                            @if (resource.ResourceType == "File" && !string.IsNullOrEmpty(resource.FilePath))
+                            {
+                                <a href="@resource.FilePath" target="_blank" class="resource-link">
+                                    <i class="fas fa-file"></i> Файл
+                                </a>
+                            }
+                            else if (resource.ResourceType == "Link" && !string.IsNullOrEmpty(resource.Url))
+                            {
+                                <a href="@resource.Url" target="_blank" class="resource-link">
+                                    <i class="fas fa-link"></i> Посилання
+                                </a>
+                            }
+                        </td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn-icon btn-edit" @onclick="() => HandleEdit(resource)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-delete" @onclick="() => HandleDelete(resource)" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="empty-message">Немає ресурсів</p>
+    }
+</div>
+
+@code {
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public IReadOnlyList<TopicItem> Topics { get; set; } = Array.Empty<TopicItem>();
+    [Parameter] public IReadOnlyList<ClassItem> Classes { get; set; } = Array.Empty<ClassItem>();
+    [Parameter] public IReadOnlyList<ResourceItem> Resources { get; set; } = Array.Empty<ResourceItem>();
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public EventCallback<ResourceItem> OnEdit { get; set; }
+    [Parameter] public EventCallback OnAddResource { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private async Task HandleEdit(ResourceItem resource)
+    {
+        if (OnEdit.HasDelegate)
+            await OnEdit.InvokeAsync(resource);
+    }
+
+    private async Task HandleDelete(ResourceItem resource)
+    {
+        try
+        {
+            await AdminCatalogService.RemoveClassResourceAsync(resource.Id);
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    private string GetResourceTypeLabel(string resourceType)
+    {
+        return resourceType switch
+        {
+            "File" => "Файл",
+            "Link" => "Посилання",
+            _ => resourceType
+        };
+    }
+
+    public class TopicItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+
+    public class ClassItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public class ResourceItem
+    {
+        public int Id { get; set; }
+        public int? ClassId { get; set; }
+        public int? TopicId { get; set; }
+        public string ResourceType { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string? FilePath { get; set; }
+        public string? Url { get; set; }
+    }
+}
+

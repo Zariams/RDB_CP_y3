@@ -18,53 +18,23 @@ public class StudentConfiguration : IEntityTypeConfiguration<Student>
         builder.Property(s => s.Id)
             .ValueGeneratedOnAdd();
 
-        var encryptionKey = builder.Metadata.Model.FindAnnotation("EncryptionKey")?.Value as string;
-
-        ValueConverter<string, byte[]>? requiredConverter = null;
-        ValueConverter<string?, byte[]?>? optionalConverter = null;
-
-        if (!string.IsNullOrWhiteSpace(encryptionKey))
-        {
-            requiredConverter = new ValueConverter<string, byte[]>(
-                value => MySqlAesEncryption.EncryptRequired(value, encryptionKey),
-                value => MySqlAesEncryption.DecryptRequired(value, encryptionKey));
-
-            optionalConverter = new ValueConverter<string?, byte[]?>(
-                value => MySqlAesEncryption.EncryptOptional(value, encryptionKey),
-                value => MySqlAesEncryption.DecryptOptional(value, encryptionKey));
-        }
-
-        var firstName = builder.Property(s => s.FirstName)
-            .HasColumnType("varbinary(200)");
-
-        var lastName = builder.Property(s => s.LastName)
-            .HasColumnType("varbinary(200)");
-
-        var middleName = builder.Property(s => s.MiddleName)
-            .HasColumnType("varbinary(200)");
-
-        var phoneNumber = builder.Property(s => s.PhoneNumber)
-            .HasColumnType("varbinary(200)");
-
-        var email = builder.Property(s => s.Email)
-            .HasColumnType("varbinary(200)");
-
-        var ticketNumber = builder.Property(s => s.StudentTicketNumber)
-            .HasColumnType("varbinary(200)");
-
-        if (requiredConverter is not null)
-        {
-            firstName.HasConversion(requiredConverter);
-            lastName.HasConversion(requiredConverter);
-        }
-
-        if (optionalConverter is not null)
-        {
-            middleName.HasConversion(optionalConverter);
-            phoneNumber.HasConversion(optionalConverter);
-            email.HasConversion(optionalConverter);
-            ticketNumber.HasConversion(optionalConverter);
-        }
+        // NOTE: No ValueConverter and no HasColumnType configured
+        // This allows raw SQL queries (which return strings from AES_DECRYPT) 
+        // to map directly to string properties without type conversion issues.
+        //
+        // For writes, encryption must be handled via:
+        // 1. Raw SQL with AES_ENCRYPT (preferred)
+        // 2. Repository overrides that encrypt before saving
+        // 3. Stored procedures that handle encryption
+        //
+        // EF Core will infer the column type from the database schema.
+        // Raw SQL queries return decrypted strings which map directly to string properties.
+        builder.Property(s => s.FirstName);
+        builder.Property(s => s.LastName);
+        builder.Property(s => s.MiddleName);
+        builder.Property(s => s.PhoneNumber);
+        builder.Property(s => s.Email);
+        builder.Property(s => s.StudentTicketNumber);
 
         builder.Property(s => s.EnrollYear)
             .IsRequired();

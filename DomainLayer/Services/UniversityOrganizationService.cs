@@ -336,17 +336,19 @@ public class UniversityOrganizationService : IUniversityOrganizationService
         }
     }
 
-    private Task EnsureNoStudentDependenciesAsync(int organizationId)
+    private async Task EnsureNoStudentDependenciesAsync(int organizationId)
     {
-        var hasStudentReferences = _studentRepository.Query()
+        // Load all students using ListAsync (which uses raw SQL with AES_DECRYPT)
+        var allStudents = await _studentRepository.ListAsync();
+        
+        // Check in memory
+        var hasStudentReferences = allStudents
             .Any(student => student.GroupId == organizationId || student.SpecialityId == organizationId);
 
         if (hasStudentReferences)
         {
             throw new DomainException("Organization is referenced by students and cannot be removed.");
         }
-
-        return Task.CompletedTask;
     }
 
     private Task EnsureNoCurriculumDependenciesAsync(int organizationId)

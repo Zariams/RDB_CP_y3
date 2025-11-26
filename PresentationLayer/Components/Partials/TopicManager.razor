@@ -1,0 +1,76 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="topic-manager">
+    @if (Topics != null && Topics.Count > 0)
+    {
+        <table class="topics-table">
+            <thead>
+                <tr>
+                    <th style="width: 60px;">№</th>
+                    <th>Назва теми</th>
+                    <th style="width: 150px;">Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var topic in Topics.OrderBy(t => t.OrderNumber))
+                {
+                    <tr>
+                        <td>@topic.OrderNumber</td>
+                        <td>@topic.Name</td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn-icon btn-edit" @onclick="() => HandleEdit(topic)" title="Редагувати">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon btn-delete" @onclick="() => HandleDelete(topic)" title="Видалити">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="empty-message">Немає тем</p>
+    }
+</div>
+
+@code {
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public IReadOnlyList<TopicItem> Topics { get; set; } = Array.Empty<TopicItem>();
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public EventCallback<TopicItem> OnEdit { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private async Task HandleEdit(TopicItem topic)
+    {
+        if (OnEdit.HasDelegate)
+            await OnEdit.InvokeAsync(topic);
+    }
+
+    private async Task HandleDelete(TopicItem topic)
+    {
+        try
+        {
+            await AdminCatalogService.DeleteTopicAsync(topic.Id);
+            if (OnRefresh.HasDelegate)
+                await OnRefresh.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            // Error handling
+        }
+    }
+
+    public class TopicItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+}
+

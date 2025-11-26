@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using DomainLayer.Interfaces;
 using InfrastructureLayer.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace ApplicationLayer.Services.Teacher.Impl;
 
@@ -81,19 +82,104 @@ public sealed class TeacherDisciplineContentAuthoringAppService : ITeacherDiscip
 	public async Task<DisciplineStructureDto> GetDisciplineStructureAsync(int teacherId, int disciplineId, CancellationToken ct)
 	{
 		await AuthorizeDisciplineAsync(disciplineId);
-		// Minimal implementation placeholder: real implementation should project topics/classes/resources.
+
+		// Get discipline for header
+		var discipline = await _unitOfWork.Disciplines.GetByIdAsync(disciplineId, ct);
+		if (discipline == null)
+		{
+			throw new KeyNotFoundException($"Discipline with ID {disciplineId} not found.");
+		}
+
+		// Query topics with classes and resources
+		var topics = await _unitOfWork.Topics
+			.Query(t => t.DisciplineId == disciplineId)
+			.Include(t => t.Classes)
+				.ThenInclude(c => c.Resources)
+			.OrderBy(t => t.OrderNumber)
+			.ToListAsync(ct);
+
+		// Map to DTOs
+		var topicDtos = topics.Select(topic => new TopicNodeDto
+		{
+			TopicId = topic.Id,
+			TopicName = topic.Name,
+			Order = topic.OrderNumber,
+			Classes = topic.Classes
+				.OrderBy(c => c.Id) // Order classes by ID (or add Order field if needed)
+				.Select(cls => new ClassNodeDto
+				{
+					ClassId = cls.Id,
+					ClassName = cls.Name,
+					MaxMark = cls.MaxMark,
+					Resources = cls.Resources
+						.Select(res => new ClassResourceDto
+						{
+							ResourceId = res.Id,
+							FileName = res.DisplayName,
+							ContentType = res.ContentType ?? string.Empty,
+							FilePath = res.FilePath,
+							Url = res.Url,
+							FileSize = res.FileSize
+						})
+						.ToList()
+				})
+				.ToList()
+		}).ToList();
+
 		return new DisciplineStructureDto
 		{
-			Header = new DisciplineHeaderDto { DisciplineId = disciplineId },
-			Topics = Array.Empty<TopicNodeDto>()
+			Header = new DisciplineHeaderDto
+			{
+				DisciplineId = disciplineId,
+				DisciplineName = discipline.Name
+			},
+			Topics = topicDtos
 		};
 	}
 
 	public async Task<TopicNodeDto?> GetTopicDetailsAsync(int teacherId, int disciplineId, int topicId, CancellationToken ct)
 	{
 		await AuthorizeDisciplineAsync(disciplineId);
-		// Minimal implementation placeholder.
-		return null;
+
+		// Query topic with classes and resources
+		var topic = await _unitOfWork.Topics
+			.Query(t => t.Id == topicId && t.DisciplineId == disciplineId)
+			.Include(t => t.Classes)
+				.ThenInclude(c => c.Resources)
+			.FirstOrDefaultAsync(ct);
+
+		if (topic == null)
+		{
+			return null;
+		}
+
+		// Map to DTO
+		return new TopicNodeDto
+		{
+			TopicId = topic.Id,
+			TopicName = topic.Name,
+			Order = topic.OrderNumber,
+			Classes = topic.Classes
+				.OrderBy(c => c.Id) // Order classes by ID (or add Order field if needed)
+				.Select(cls => new ClassNodeDto
+				{
+					ClassId = cls.Id,
+					ClassName = cls.Name,
+					MaxMark = cls.MaxMark,
+					Resources = cls.Resources
+						.Select(res => new ClassResourceDto
+						{
+							ResourceId = res.Id,
+							FileName = res.DisplayName,
+							ContentType = res.ContentType ?? string.Empty,
+							FilePath = res.FilePath,
+							Url = res.Url,
+							FileSize = res.FileSize
+						})
+						.ToList()
+				})
+				.ToList()
+		};
 	}
 
 	public async Task<int> AttachFileResourceAsync(int teacherId, int disciplineId, int? topicId, int? classId, string displayName, ApplicationLayer.DTOs.Student.FileUploadDto file, CancellationToken ct)

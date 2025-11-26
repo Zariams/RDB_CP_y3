@@ -1,0 +1,140 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>@(ClassId.HasValue ? "Редагувати заняття" : "Додати заняття")</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="topicId">Тема <span class="required">*</span></label>
+                    <InputSelect id="topicId" @bind-Value="formModel.TopicId" class="form-control">
+                        <option value="0">-- Оберіть тему --</option>
+                        @if (Topics != null)
+                        {
+                            @foreach (var topic in Topics.OrderBy(t => t.OrderNumber))
+                            {
+                                <option value="@topic.Id">@topic.Name</option>
+                            }
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.TopicId)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="name">Назва <span class="required">*</span></label>
+                    <InputText id="name" @bind-Value="formModel.Name" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.Name)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="classType">Тип заняття <span class="required">*</span></label>
+                    <InputSelect id="classType" @bind-Value="formModel.ClassType" class="form-control">
+                        <option value="">-- Оберіть тип --</option>
+                        <option value="лекція">Лекція</option>
+                        <option value="практика">Практика</option>
+                        <option value="семінар">Семінар</option>
+                        <option value="тест">Тест</option>
+                        <option value="мкр">МКР</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.ClassType)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="maxMark">Максимальна оцінка <span class="required">*</span></label>
+                    <InputNumber id="maxMark" @bind-Value="formModel.MaxMark" class="form-control" min="1" max="100" />
+                    <ValidationMessage For="@(() => formModel.MaxMark)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Зберегти
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? ClassId { get; set; }
+    [Parameter] public short DisciplineId { get; set; }
+    [Parameter] public IReadOnlyList<TopicOption> Topics { get; set; } = Array.Empty<TopicOption>();
+    [Parameter] public Func<CreateClassCommand?, UpdateClassCommand?, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ClassId.HasValue)
+        {
+            var classEntity = await AdminCatalogService.GetClassByIdAsync(ClassId.Value);
+            if (classEntity != null)
+            {
+                formModel.TopicId = classEntity.TopicId;
+                formModel.Name = classEntity.Name;
+                formModel.ClassType = classEntity.ClassType;
+                formModel.MaxMark = classEntity.MaxMark;
+            }
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null && formModel.TopicId > 0)
+        {
+            if (ClassId.HasValue)
+            {
+                var command = new UpdateClassCommand(
+                    ClassId.Value,
+                    formModel.Name,
+                    formModel.ClassType,
+                    formModel.MaxMark
+                );
+                await OnSave(null, command);
+            }
+            else
+            {
+                var command = new CreateClassCommand(
+                    formModel.TopicId,
+                    formModel.Name,
+                    formModel.ClassType,
+                    formModel.MaxMark
+                );
+                await OnSave(command, null);
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public int TopicId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string ClassType { get; set; } = string.Empty;
+        public byte MaxMark { get; set; } = 100;
+    }
+
+    public class TopicOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+}
+

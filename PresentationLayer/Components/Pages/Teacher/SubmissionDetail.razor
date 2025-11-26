@@ -1,0 +1,423 @@
+@page "/teacher/submission/{SubmissionId:int}"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Teacher
+@using ApplicationLayer.DTOs.Public.Teacher
+@using Microsoft.JSInterop
+@attribute [Authorize(Roles = "Teacher")]
+
+<PageTitle>Деталі подання - Система управління навчальним процесом</PageTitle>
+
+<div class="submission-detail-page">
+    <div class="page-header">
+        <a href="/teacher/submissions" class="back-link">← Назад до черги подань</a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <p class="error-message">@errorMessage</p>
+            <button class="btn btn-secondary" @onclick="() => errorMessage = null">Закрити</button>
+        </div>
+    }
+    else if (submissionDetail != null)
+    {
+        <div class="submission-detail-content">
+            <!-- Submission Information -->
+            <div class="detail-card">
+                <div class="card-header">
+                    <h2>Інформація про подання</h2>
+                </div>
+                <div class="card-body">
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <label>Студент:</label>
+                            <div class="detail-value">@submissionDetail.StudentName</div>
+                        </div>
+                        <div class="detail-item">
+                            <label>Заняття:</label>
+                            <div class="detail-value">@submissionDetail.ClassName</div>
+                        </div>
+                        <div class="detail-item">
+                            <label>Дата подання:</label>
+                            <div class="detail-value">@submissionDetail.SubmittedAt.ToString("dd.MM.yyyy HH:mm")</div>
+                        </div>
+                        <div class="detail-item">
+                            <label>Статус:</label>
+                            <div class="detail-value">
+                                @if (submissionDetail.MarkHundred.HasValue)
+                                {
+                                    <span class="badge badge-success">Оцінено</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warning">Очікує оцінки</span>
+                                }
+                            </div>
+                        </div>
+                        @if (submissionDetail.MarkHundred.HasValue)
+                        {
+                            <div class="detail-item">
+                                <label>Оцінка:</label>
+                                <div class="detail-value">
+                                    <strong class="mark-value">@(submissionDetail.MarkHundred.Value)</strong>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Text Answer -->
+            @if (!string.IsNullOrEmpty(submissionDetail.SubmittedText))
+            {
+                <div class="detail-card">
+                    <div class="card-header">
+                        <h2>Текстова відповідь</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="text-answer-content">@submissionDetail.SubmittedText</div>
+                    </div>
+                </div>
+            }
+
+            <!-- Attachments -->
+            @if (attachments != null && attachments.Any())
+            {
+                <div class="detail-card">
+                    <div class="card-header">
+                        <h2>Прикріплені файли</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="attachments-list">
+                            @foreach (var attachment in attachments)
+                            {
+                                <div class="attachment-item">
+                                    <div class="attachment-info">
+                                        <i class="fas fa-file"></i>
+                                        <span>@attachment.FileName</span>
+                                        @if (attachment.FileSize > 0)
+                                        {
+                                            <span class="file-size">(@FormatFileSize(attachment.FileSize))</span>
+                                        }
+                                    </div>
+                                    <button class="btn btn-primary btn-sm" @onclick="() => DownloadAttachment(attachment.FilePath, attachment.FileName)">
+                                        <i class="fas fa-download"></i> Завантажити
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Grading Section -->
+            <div class="detail-card">
+                <div class="card-header">
+                    <h2>Оцінювання</h2>
+                </div>
+                <div class="card-body">
+                    @if (submissionDetail.MarkHundred.HasValue)
+                    {
+                        <div class="grading-info">
+                            <p><strong>Поточна оцінка:</strong> @(submissionDetail.MarkHundred.Value / 100.0) / @(submissionDetail.MaxMark / 100.0)</p>
+                            <div class="grading-actions">
+                                <button class="btn btn-primary" @onclick="ShowEditGradeModal">
+                                    <i class="fas fa-edit"></i> Редагувати оцінку
+                                </button>
+                                <button class="btn btn-danger" @onclick="ShowRemoveGradeConfirmation">
+                                    <i class="fas fa-trash"></i> Видалити оцінку
+                                </button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="btn btn-primary" @onclick="ShowGradeModal">
+                            <i class="fas fa-check"></i> Оцінити подання
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Grade Modal -->
+        @if (showGradeModal)
+        {
+            <div class="modal-overlay" @onclick="CloseGradeModal">
+                <div class="modal-content" @onclick:stopPropagation="true">
+                    <div class="modal-header">
+                        <h3>@(submissionDetail.MarkHundred.HasValue ? "Редагувати оцінку" : "Оцінити подання")</h3>
+                        <button class="btn-icon" @onclick="CloseGradeModal"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>Оцінка (0-@submissionDetail.MaxMark) *</label>
+                            <input type="number" class="form-control" @bind="gradeMark" min="0" max="@submissionDetail.MaxMark" />
+                            @if (!string.IsNullOrEmpty(gradeValidationError))
+                            {
+                                <span class="validation-error">@gradeValidationError</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseGradeModal">Скасувати</button>
+                        <button class="btn btn-primary" @onclick="SaveGrade">Зберегти</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Remove Grade Confirmation -->
+        @if (showRemoveGradeConfirmation)
+        {
+            <div class="modal-overlay" @onclick="CloseRemoveGradeConfirmation">
+                <div class="modal-content modal-small" @onclick:stopPropagation="true">
+                    <div class="modal-header">
+                        <h3>Підтвердження видалення</h3>
+                    </div>
+                    <div class="modal-body">
+                        <p>Ви впевнені, що хочете видалити цю оцінку?</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseRemoveGradeConfirmation">Скасувати</button>
+                        <button class="btn btn-danger" @onclick="RemoveGrade">Видалити</button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int SubmissionId { get; set; }
+    [Inject] private ITeacherSubmissionReviewAppService SubmissionService { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
+    private TeacherSubmissionDetailDto? submissionDetail;
+    private List<ApplicationLayer.DTOs.Public.Teacher.SubmissionAttachmentDto>? attachments;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showGradeModal = false;
+    private bool showRemoveGradeConfirmation = false;
+    private int gradeMark = 0;
+    private string gradeValidationError = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSubmissionDetail();
+    }
+
+    private async Task LoadSubmissionDetail()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = null;
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            if (!user.IsInRole("Teacher"))
+            {
+                errorMessage = "Доступ заборонено. Потрібна роль викладача.";
+                isLoading = false;
+                return;
+            }
+
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор викладача. Будь ласка, увійдіть знову.";
+                isLoading = false;
+                return;
+            }
+
+            submissionDetail = await SubmissionService.GetSubmissionAsync(teacherId, SubmissionId, CancellationToken.None);
+            
+            if (submissionDetail == null)
+            {
+                errorMessage = "Подання не знайдено.";
+                isLoading = false;
+                return;
+            }
+
+            // Load attachments from the detail DTO
+            attachments = submissionDetail.Attachments?.ToList() ?? new List<ApplicationLayer.DTOs.Public.Teacher.SubmissionAttachmentDto>();
+
+            if (submissionDetail.MarkHundred.HasValue)
+            {
+                gradeMark = submissionDetail.MarkHundred.Value;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowGradeModal()
+    {
+        gradeMark = 0;
+        gradeValidationError = string.Empty;
+        showGradeModal = true;
+    }
+
+    private void ShowEditGradeModal()
+    {
+        if (submissionDetail?.MarkHundred.HasValue == true)
+        {
+            gradeMark = submissionDetail.MarkHundred.Value;
+        }
+        gradeValidationError = string.Empty;
+        showGradeModal = true;
+    }
+
+    private void CloseGradeModal()
+    {
+        showGradeModal = false;
+        gradeValidationError = string.Empty;
+    }
+
+    private void ShowRemoveGradeConfirmation()
+    {
+        showRemoveGradeConfirmation = true;
+    }
+
+    private void CloseRemoveGradeConfirmation()
+    {
+        showRemoveGradeConfirmation = false;
+    }
+
+    private async Task SaveGrade()
+    {
+        try
+        {
+            gradeValidationError = string.Empty;
+
+            if (submissionDetail == null)
+            {
+                gradeValidationError = "Подання не знайдено.";
+                return;
+            }
+
+            if (gradeMark < 0 || gradeMark > submissionDetail.MaxMark)
+            {
+                gradeValidationError = $"Оцінка повинна бути від 0 до {submissionDetail.MaxMark}.";
+                return;
+            }
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор викладача.";
+                return;
+            }
+
+            if (submissionDetail == null)
+            {
+                errorMessage = "Подання не знайдено.";
+                return;
+            }
+
+            if (submissionDetail.MarkHundred.HasValue)
+            {
+                // Update existing grade
+                var updateCmd = new UpdateClassMarkCommand
+                {
+                    MarkHundred = gradeMark
+                };
+                await SubmissionService.UpdateGradeAsync(teacherId, SubmissionId, updateCmd, CancellationToken.None);
+            }
+            else
+            {
+                // Create new grade
+                var recordCmd = new RecordClassMarkCommand
+                {
+                    ClassId = submissionDetail.ClassId,
+                    StudentId = submissionDetail.StudentId,
+                    MarkHundred = gradeMark,
+                    EvaluationDate = DateTime.UtcNow
+                };
+                await SubmissionService.GradeSubmissionAsync(teacherId, SubmissionId, recordCmd, CancellationToken.None);
+            }
+
+            CloseGradeModal();
+            await LoadSubmissionDetail();
+        }
+        catch (Exception ex)
+        {
+            gradeValidationError = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private async Task RemoveGrade()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var teacherIdClaim = user.FindFirst("TeacherId");
+            if (teacherIdClaim == null || !int.TryParse(teacherIdClaim.Value, out var teacherId))
+            {
+                errorMessage = "Не вдалося визначити ідентифікатор викладача.";
+                return;
+            }
+
+            await SubmissionService.RemoveGradeAsync(teacherId, SubmissionId, CancellationToken.None);
+            CloseRemoveGradeConfirmation();
+            await LoadSubmissionDetail();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка видалення: {ex.Message}";
+        }
+    }
+
+    private async Task DownloadAttachment(string filePath, string fileName)
+    {
+        try
+        {
+            var attachment = attachments?.FirstOrDefault(a => a.FilePath == filePath);
+            if (attachment == null)
+            {
+                errorMessage = "Файл не знайдено.";
+                return;
+            }
+            var downloadUrl = $"/api/submissions/{SubmissionId}/attachments/{attachment.Id}/download";
+            await JSRuntime.InvokeVoidAsync("downloadFileFromUrl", downloadUrl, fileName);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження файлу: {ex.Message}";
+        }
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB" };
+        double len = bytes;
+        int order = 0;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+}
+

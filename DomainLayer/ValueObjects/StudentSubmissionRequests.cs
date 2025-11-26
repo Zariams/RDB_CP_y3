@@ -63,4 +63,8 @@ public sealed record SubmissionProgressSummary(
     int GradedCount,
     IReadOnlyCollection<ClassSubmissionProgress> Classes);
 
+public sealed record EnrolledStudentSummary(
+    int StudentId,
+    string StudentFullName);
+
 

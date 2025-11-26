@@ -1,0 +1,127 @@
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.Interfaces.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Прив'язати до користувача</h3>
+        </div>
+        <div class="modal-body">
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="searchEmail">Пошук користувача за email</label>
+                    <div class="search-input-group">
+                        <InputText id="searchEmail" @bind-Value="formModel.SearchEmail" class="form-control" 
+                                   placeholder="Введіть email..." />
+                        <button type="button" class="btn btn-secondary" @onclick="SearchUsers">
+                            <i class="fas fa-search"></i> Пошук
+                        </button>
+                    </div>
+                </div>
+
+                @if (isSearching)
+                {
+                    <p>Пошук...</p>
+                }
+                else if (foundUsers != null && foundUsers.Count > 0)
+                {
+                    <div class="form-group">
+                        <label for="userId">Оберіть користувача <span class="required">*</span></label>
+                        <InputSelect id="userId" @bind-Value="formModel.UserId" class="form-control">
+                            <option value="">-- Оберіть користувача --</option>
+                            @foreach (var user in foundUsers)
+                            {
+                                <option value="@user.Id">@user.Email (@(user.UserName ?? "N/A"))</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => formModel.UserId)" />
+                    </div>
+                }
+                else if (!string.IsNullOrWhiteSpace(formModel.SearchEmail) && !isSearching)
+                {
+                    <p class="text-info">Користувачів не знайдено</p>
+                }
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(string.IsNullOrWhiteSpace(formModel.UserId))">
+                        <i class="fas fa-link"></i> Прив'язати
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+    [Parameter] public EventCallback OnSuccess { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private IAdminIdentityOrchestrationService IdentityService { get; set; } = null!;
+
+    private FormModel formModel = new();
+    private List<UserDto>? foundUsers;
+    private bool isSearching = false;
+
+    private async Task SearchUsers()
+    {
+        if (string.IsNullOrWhiteSpace(formModel.SearchEmail))
+            return;
+
+        isSearching = true;
+        try
+        {
+            var query = new UserQuery(formModel.SearchEmail, null, null);
+            var result = await IdentityService.GetUsersAsync(query);
+            foundUsers = result.Items.ToList();
+        }
+        catch (Exception)
+        {
+            foundUsers = new List<UserDto>();
+        }
+        finally
+        {
+            isSearching = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (!string.IsNullOrWhiteSpace(formModel.UserId))
+        {
+            try
+            {
+                var linkCommand = new LinkStudentCommand(StudentId, formModel.UserId);
+                await IdentityService.LinkStudentToUserAsync(linkCommand);
+
+                if (OnSuccess.HasDelegate)
+                    await OnSuccess.InvokeAsync();
+            }
+            catch (Exception)
+            {
+                // Error handling
+            }
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public string SearchEmail { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+    }
+}
+
+
+
+

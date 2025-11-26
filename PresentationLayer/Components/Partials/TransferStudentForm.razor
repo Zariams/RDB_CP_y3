@@ -1,0 +1,107 @@
+@using ApplicationLayer.DTOs.Admin
+
+<div class="modal-overlay" @onclick="HandleCancel">
+    <div class="modal-content form-modal" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <h3>Перевести студента</h3>
+        </div>
+        <div class="modal-body">
+            <p class="student-name"><strong>Студент:</strong> @StudentName</p>
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="form-group">
+                    <label for="newGroupId">Нова група <span class="required">*</span></label>
+                    <InputSelect id="newGroupId" @bind-Value="formModel.NewGroupId" class="form-control">
+                        <option value="0">-- Оберіть групу --</option>
+                        @foreach (var group in Groups)
+                        {
+                            <option value="@group.Id">@group.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => formModel.NewGroupId)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="newSpecialityId">Нова спеціальність</label>
+                    <InputSelect id="newSpecialityId" @bind-Value="formModel.NewSpecialityId" class="form-control">
+                        <option value="">-- Оберіть спеціальність --</option>
+                        @foreach (var speciality in Specialities)
+                        {
+                            <option value="@speciality.Id">@speciality.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="form-group">
+                    <label for="transferredAt">Дата переведення <span class="required">*</span></label>
+                    <InputDate id="transferredAt" @bind-Value="formModel.TransferredAt" class="form-control" />
+                    <ValidationMessage For="@(() => formModel.TransferredAt)" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-exchange-alt"></i> Перевести
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleCancel">
+                        Скасувати
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+    [Parameter] public string StudentName { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<GroupOption> Groups { get; set; } = Array.Empty<GroupOption>();
+    [Parameter] public IReadOnlyList<SpecialityOption> Specialities { get; set; } = Array.Empty<SpecialityOption>();
+    [Parameter] public Func<TransferStudentCommand, Task>? OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private FormModel formModel = new() { TransferredAt = DateTime.Today };
+
+    private async Task HandleSubmit()
+    {
+        if (OnSave != null && formModel.NewGroupId > 0)
+        {
+            var command = new TransferStudentCommand(
+                StudentId,
+                formModel.NewGroupId,
+                formModel.NewSpecialityId,
+                formModel.TransferredAt
+            );
+            await OnSave(command);
+        }
+    }
+
+    private void HandleCancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private class FormModel
+    {
+        public int NewGroupId { get; set; }
+        public int? NewSpecialityId { get; set; }
+        public DateTime TransferredAt { get; set; }
+    }
+
+    public class GroupOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public class SpecialityOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}
+
+
+
+

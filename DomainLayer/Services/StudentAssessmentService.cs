@@ -107,7 +107,11 @@ public class StudentAssessmentService : IStudentAssessmentService
         var organizationIds = await ResolveOrganizationIdsAsync(organizationId, includeDescendants, cancellationToken);
         var organizationIdList = organizationIds.ToList();
 
-        var studentMetrics = _studentRepository.Query()
+        // Load all students using ListAsync (which uses raw SQL with AES_DECRYPT)
+        var allStudents = await _studentRepository.ListAsync(cancellationToken);
+        
+        // Filter and project in memory
+        var studentMetrics = allStudents
             .Where(student => organizationIdList.Contains(student.GroupId))
             .Select(student => new
             {
