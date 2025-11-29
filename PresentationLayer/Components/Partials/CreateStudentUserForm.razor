@@ -7,6 +7,12 @@
             <h3>Створити користувача</h3>
         </div>
         <div class="modal-body">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger" role="alert">
+                    <i class="fas fa-exclamation-triangle"></i> @errorMessage
+                </div>
+            }
             <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
                 <DataAnnotationsValidator />
                 <ValidationSummary class="text-danger" />
@@ -50,9 +56,13 @@
     [Inject] private IAdminIdentityOrchestrationService IdentityService { get; set; } = null!;
 
     private FormModel formModel = new();
+    private string? errorMessage;
 
     private async Task HandleSubmit()
     {
+        errorMessage = null;
+        StateHasChanged();
+        
         try
         {
             // Create user
@@ -62,6 +72,9 @@
                 formModel.Password
             );
             var userId = await IdentityService.CreateIdentityUserAsync(createUserCommand);
+
+            // Small delay to ensure user is fully persisted
+            await Task.Delay(50);
 
             // Link student to user
             var linkCommand = new LinkStudentCommand(StudentId, userId);
@@ -74,9 +87,14 @@
             if (OnSuccess.HasDelegate)
                 await OnSuccess.InvokeAsync();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Error handling
+            errorMessage = $"Помилка: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" ({ex.InnerException.Message})";
+            }
+            StateHasChanged();
         }
     }
 

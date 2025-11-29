@@ -31,6 +31,14 @@ public class ApplicationIdentityDbContextFactory : IDesignTimeDbContextFactory<A
             throw new InvalidOperationException($"Connection string '{databaseSettings.IdentityConnectionKey}' is not configured.");
         }
 
+        // Add AllowZeroDateTime=True to handle MySQL zero datetime values
+        if (!connectionString.Contains("AllowZeroDateTime", StringComparison.OrdinalIgnoreCase) &&
+            !connectionString.Contains("ConvertZeroDateTime", StringComparison.OrdinalIgnoreCase))
+        {
+            var separator = connectionString.Contains(';') ? ";" : "";
+            connectionString = $"{connectionString}{separator}AllowZeroDateTime=True;ConvertZeroDateTime=True";
+        }
+
         var optionsBuilder = new DbContextOptionsBuilder<ApplicationIdentityDbContext>()
             .UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
 

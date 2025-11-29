@@ -1,0 +1,254 @@
+@page "/admin/students/{StudentId:int}"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using DomainLayer.Interfaces
+@using DomainLayer.ValueObjects
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(student?.LastName ?? "Студент") - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-student-detail-page">
+    <div class="page-header">
+        <div class="header-content">
+            <div>
+                <h1>@(student != null ? $"{student.LastName} {student.FirstName} {student.MiddleName}" : "Студент")</h1>
+                <p class="student-meta">
+                    Email: @(student?.Email ?? "-") | Телефон: @(student?.PhoneNumber ?? "-") | 
+                    Квиток: @(student?.TicketNumber ?? "-")
+                </p>
+            </div>
+            <a href="/admin/students" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Назад до списку
+            </a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (student != null)
+    {
+        <div class="student-content">
+            <!-- Identity Management Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Управління користувачем</h2>
+                </div>
+                <StudentIdentityManagementSection StudentId="@StudentId" 
+                                                  LinkedUserId="@student.LinkedUserId" 
+                                                  OnRefresh="LoadStudentData" />
+            </div>
+
+            <!-- Academic Information Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Академічна інформація</h2>
+                </div>
+                <div class="academic-info">
+                    <div class="info-row">
+                        <span class="info-label">Група:</span>
+                        <span class="info-value">@(student.GroupName ?? "N/A")</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Спеціальність:</span>
+                        <span class="info-value">@(student.SpecialityName ?? "N/A")</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Рік вступу:</span>
+                        <span class="info-value">@student.EnrollYear</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Середній бал:</span>
+                        <span class="info-value">@(student.AverageScore?.ToString("F2") ?? "N/A")</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Кількість оцінок:</span>
+                        <span class="info-value">@(student.ScoreCount?.ToString() ?? "0")</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Дії</h2>
+                </div>
+                <div class="action-buttons-group">
+                    <button class="btn btn-warning" @onclick="ShowTransferForm">
+                        <i class="fas fa-exchange-alt"></i> Перевести в іншу групу
+                    </button>
+                    <button class="btn btn-danger" @onclick="ShowExpelForm">
+                        <i class="fas fa-user-times"></i> Відрахувати
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (showTransferForm)
+    {
+        <TransferStudentForm StudentId="@StudentId" 
+                            StudentName="@(student != null ? $"{student.LastName} {student.FirstName} {student.MiddleName}" : "")" 
+                            Groups="@GetTransferGroupOptions()" 
+                            Specialities="@GetTransferSpecialityOptions()" 
+                            OnSave="HandleTransferStudent" 
+                            OnCancel="HandleCancelTransfer" />
+    }
+
+    @if (showExpelForm)
+    {
+        <ExpelStudentForm StudentId="@StudentId" 
+                         StudentName="@(student != null ? $"{student.LastName} {student.FirstName} {student.MiddleName}" : "")" 
+                         OnSave="HandleExpelStudent" 
+                         OnCancel="HandleCancelExpel" />
+    }
+</div>
+
+@code {
+    [Parameter] public int StudentId { get; set; }
+
+    [Inject] private IAdminDirectoryService AdminDirectoryService { get; set; } = null!;
+    [Inject] private IUnitOfWork UnitOfWork { get; set; } = null!;
+
+    private StudentDetailDto? student;
+    private List<GroupOption> groups = new();
+    private List<SpecialityOption> specialities = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showTransferForm = false;
+    private bool showExpelForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGroupsAndSpecialities();
+        await LoadStudentData();
+    }
+
+    private async Task LoadGroupsAndSpecialities()
+    {
+        try
+        {
+            var orgUnits = await UnitOfWork.UniversityOrganizations.ListAsync();
+            groups = orgUnits
+                .Where(o => o.Type == UniversityOrganizationType.Group)
+                .Select(o => new GroupOption { Id = o.Id, Name = o.Name })
+                .OrderBy(o => o.Name)
+                .ToList();
+            specialities = orgUnits
+                .Where(o => o.Type == UniversityOrganizationType.Speciality)
+                .Select(o => new SpecialityOption { Id = o.Id, Name = o.Name })
+                .OrderBy(o => o.Name)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження груп/спеціальностей: {ex.Message}";
+        }
+    }
+
+    private async Task LoadStudentData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            student = await AdminDirectoryService.GetStudentByIdAsync(StudentId);
+            if (student == null)
+            {
+                errorMessage = "Студента не знайдено";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowTransferForm()
+    {
+        showTransferForm = true;
+    }
+
+    private void ShowExpelForm()
+    {
+        showExpelForm = true;
+    }
+
+    private async Task HandleTransferStudent(TransferStudentCommand command)
+    {
+        try
+        {
+            await AdminDirectoryService.TransferStudentAsync(command);
+            showTransferForm = false;
+            await LoadStudentData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка переведення: {ex.Message}";
+        }
+    }
+
+    private async Task HandleExpelStudent(int studentId, DateTime expelledAtUtc, string reason)
+    {
+        try
+        {
+            await AdminDirectoryService.ExpelStudentAsync(studentId, expelledAtUtc, reason);
+            showExpelForm = false;
+            await LoadStudentData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка відрахування: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelTransfer()
+    {
+        showTransferForm = false;
+    }
+
+    private void HandleCancelExpel()
+    {
+        showExpelForm = false;
+    }
+
+    private IReadOnlyList<TransferStudentForm.GroupOption> GetTransferGroupOptions()
+    {
+        return groups.Select(g => new TransferStudentForm.GroupOption { Id = g.Id, Name = g.Name }).ToList();
+    }
+
+    private IReadOnlyList<TransferStudentForm.SpecialityOption> GetTransferSpecialityOptions()
+    {
+        return specialities.Select(s => new TransferStudentForm.SpecialityOption { Id = s.Id, Name = s.Name }).ToList();
+    }
+
+    private class GroupOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private class SpecialityOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}
+

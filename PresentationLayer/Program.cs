@@ -168,6 +168,14 @@ namespace PresentationLayer
                     $"Identity connection string '{databaseSettings.IdentityConnectionKey}' is not configured.");
             }
 
+            // Add AllowZeroDateTime=True to handle MySQL zero datetime values
+            if (!identityConnection.Contains("AllowZeroDateTime", StringComparison.OrdinalIgnoreCase) &&
+                !identityConnection.Contains("ConvertZeroDateTime", StringComparison.OrdinalIgnoreCase))
+            {
+                var separator = identityConnection.Contains(';') ? ";" : "";
+                identityConnection = $"{identityConnection}{separator}AllowZeroDateTime=True;ConvertZeroDateTime=True";
+            }
+
             var mySqlServerVersion = new MySqlServerVersion(new Version(8, 0, 34));
 
             builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>

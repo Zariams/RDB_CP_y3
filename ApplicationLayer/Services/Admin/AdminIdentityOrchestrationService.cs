@@ -1,9 +1,11 @@
+using System.Linq;
 using ApplicationLayer.DTOs.Admin;
 using ApplicationLayer.Interfaces.Admin;
 using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Repositories;
 using InfrastructureLayer.Persistence.Identity;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ApplicationLayer.Services.Admin;
@@ -47,6 +49,12 @@ public sealed class AdminIdentityOrchestrationService : IAdminIdentityOrchestrat
         {
             var errors = string.Join(", ", result.Errors.Select(e => e.Description));
             throw new InvalidOperationException($"Failed to create user: {errors}");
+        }
+
+        // Ensure the user ID is available after creation
+        if (string.IsNullOrEmpty(user.Id))
+        {
+            throw new InvalidOperationException("User was created but ID is not available.");
         }
 
         _logger.LogInformation("Created Identity user {UserId} with email {Email}", user.Id, command.Email);
@@ -159,9 +167,16 @@ public sealed class AdminIdentityOrchestrationService : IAdminIdentityOrchestrat
         if (student == null)
             throw new InvalidOperationException($"Student with ID {command.StudentId} not found.");
 
+        // Use FindByIdAsync with cancellation token support
         var user = await _userManager.FindByIdAsync(command.UserId);
         if (user == null)
-            throw new InvalidOperationException($"User with ID {command.UserId} not found.");
+        {
+            // If user not found, wait a moment and try once more (in case of eventual consistency)
+            await Task.Delay(100, ct);
+            user = await _userManager.FindByIdAsync(command.UserId);
+            if (user == null)
+                throw new InvalidOperationException($"User with ID {command.UserId} not found. The user may not have been created successfully.");
+        }
 
         user.StudentId = command.StudentId;
         var result = await _userManager.UpdateAsync(user);
@@ -184,6 +199,103 @@ public sealed class AdminIdentityOrchestrationService : IAdminIdentityOrchestrat
         }
 
         _logger.LogInformation("Unlinked student {StudentId} from all users", studentId);
+    }
+
+    public async Task<PagedResult<UserDto>> GetUsersAsync(UserQuery? query, CancellationToken ct = default)
+    {
+        query ??= new UserQuery(null, null, null);
+
+        var queryable = _userManager.Users.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(query.SearchTerm))
+        {
+            var searchTerm = query.SearchTerm.ToLower();
+            queryable = queryable.Where(u =>
+                u.Email.ToLower().Contains(searchTerm) ||
+                (u.UserName != null && u.UserName.ToLower().Contains(searchTerm)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Role))
+        {
+            var usersInRole = await _userManager.GetUsersInRoleAsync(query.Role);
+            var userIds = usersInRole.Select(u => u.Id).ToList();
+            queryable = queryable.Where(u => userIds.Contains(u.Id));
+        }
+
+        if (query.IsEnabled.HasValue)
+        {
+            if (query.IsEnabled.Value)
+            {
+                queryable = queryable.Where(u => !u.LockoutEnd.HasValue || u.LockoutEnd <= DateTimeOffset.UtcNow);
+            }
+            else
+            {
+                queryable = queryable.Where(u => u.LockoutEnd.HasValue && u.LockoutEnd > DateTimeOffset.UtcNow);
+            }
+        }
+
+        var totalCount = queryable.Count();
+        var users = queryable
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToList();
+
+        var dtos = new List<UserDto>();
+        foreach (var user in users)
+        {
+            var roles = await _userManager.GetRolesAsync(user);
+            var teacher = user.TeacherId.HasValue
+                ? await _teacherRepository.GetByIdAsync(user.TeacherId.Value, ct)
+                : null;
+            var student = user.StudentId.HasValue
+                ? await _studentRepository.GetByIdAsync(user.StudentId.Value, ct)
+                : null;
+
+            dtos.Add(new UserDto(
+                user.Id,
+                user.Email ?? string.Empty,
+                user.UserName,
+                !user.LockoutEnd.HasValue || user.LockoutEnd <= DateTimeOffset.UtcNow,
+                roles.ToList(),
+                user.TeacherId.HasValue ? user.TeacherId.Value.ToString() : null,
+                teacher != null ? $"{teacher.LastName} {teacher.FirstName}" : null,
+                user.StudentId,
+                student != null ? student.GetFullName() : null
+            ));
+        }
+
+        _logger.LogInformation("Retrieved {Count} users (page {Page}, total {Total})", dtos.Count, query.Page, totalCount);
+        return new PagedResult<UserDto>(dtos, totalCount, query.Page, query.PageSize);
+    }
+
+    public async Task<UserDetailDto?> GetUserByIdAsync(string userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null)
+            return null;
+
+        var roles = await _userManager.GetRolesAsync(user);
+        var teacher = user.TeacherId.HasValue
+            ? await _teacherRepository.GetByIdAsync(user.TeacherId.Value, ct)
+            : null;
+        var student = user.StudentId.HasValue
+            ? await _studentRepository.GetByIdAsync(user.StudentId.Value, ct)
+            : null;
+
+        // Note: LastLoginAt is not available in ApplicationUser by default
+        // Would need to be added to the entity or tracked separately
+        return new UserDetailDto(
+            user.Id,
+            user.Email ?? string.Empty,
+            user.UserName,
+            !user.LockoutEnd.HasValue || user.LockoutEnd <= DateTimeOffset.UtcNow,
+            roles.ToList(),
+            user.TeacherId,
+            teacher != null ? $"{teacher.LastName} {teacher.FirstName}" : null,
+            user.StudentId,
+            student != null ? student.GetFullName() : null,
+            null // LastLoginAt not available
+        );
     }
 }
 

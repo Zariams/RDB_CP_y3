@@ -19,5 +19,13 @@ public interface IAdminCatalogService
     Task<int> AttachClassResourceAsync(AttachClassResourceCommand command, CancellationToken ct = default);
     Task UpdateClassResourceAsync(UpdateClassResourceCommand command, CancellationToken ct = default);
     Task RemoveClassResourceAsync(int classResourceId, CancellationToken ct = default);
+
+    // Read operations
+    Task<IReadOnlyList<TopicDto>> GetTopicsByDisciplineAsync(int disciplineId, CancellationToken ct = default);
+    Task<TopicDto?> GetTopicByIdAsync(int topicId, CancellationToken ct = default);
+    Task<IReadOnlyList<ClassDto>> GetClassesByDisciplineAsync(int disciplineId, CancellationToken ct = default);
+    Task<ClassDto?> GetClassByIdAsync(int classId, CancellationToken ct = default);
+    Task<IReadOnlyList<ClassResourceDto>> GetResourcesByDisciplineAsync(int disciplineId, CancellationToken ct = default);
+    Task<ClassResourceDto?> GetResourceByIdAsync(int resourceId, CancellationToken ct = default);
 }
 

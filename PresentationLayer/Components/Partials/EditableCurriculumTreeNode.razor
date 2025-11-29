@@ -38,7 +38,9 @@
         <div class="node-children">
             @foreach (var child in GetChildren())
             {
-                <EditableCurriculumTreeNode Node="child" Level="@(Level + 1)" 
+                <EditableCurriculumTreeNode Node="child" 
+                                             Level="@(Level + 1)" 
+                                             AllNodes="AllNodes"
                                              OnEdit="OnEdit" 
                                              OnDelete="OnDelete" 
                                              OnAddChild="OnAddChild" />

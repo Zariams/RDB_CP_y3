@@ -13,5 +13,9 @@ public interface IAdminIdentityOrchestrationService
     Task UnlinkTeacherFromUserAsync(int teacherId, CancellationToken ct = default);
     Task LinkStudentToUserAsync(LinkStudentCommand command, CancellationToken ct = default);
     Task UnlinkStudentFromUserAsync(int studentId, CancellationToken ct = default);
+
+    // Read operations
+    Task<PagedResult<UserDto>> GetUsersAsync(UserQuery? query, CancellationToken ct = default);
+    Task<UserDetailDto?> GetUserByIdAsync(string userId, CancellationToken ct = default);
 }
 

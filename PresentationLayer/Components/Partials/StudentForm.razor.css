@@ -77,12 +77,15 @@
 }
 
 .modal-content {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
+    background: #ffffff;
+    border-radius: var(--radius-md, 8px);
     padding: 0;
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
     max-height: 90vh;
     overflow-y: auto;
+    opacity: 1;
+    position: relative;
+    z-index: 1001;
 }
 
 .modal-header {
@@ -90,8 +93,19 @@
     border-bottom: 1px solid var(--border-color);
     position: sticky;
     top: 0;
-    background: var(--bg-card);
+    background: #ffffff;
     z-index: 10;
+}
+
+@media (prefers-color-scheme: dark) {
+    .modal-content {
+        background: #1e1e1e;
+        color: #ffffff;
+    }
+    
+    .modal-header {
+        background: #1e1e1e;
+    }
 }
 
 .modal-header h3 {

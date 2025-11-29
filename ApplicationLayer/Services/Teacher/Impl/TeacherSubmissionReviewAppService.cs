@@ -1,11 +1,11 @@
 using ApplicationLayer.DTOs.Public.Teacher;
+using DomainLayer.Entities;
 using DomainLayer.Exceptions;
 using DomainLayer.Interfaces.Services;
 using DomainLayer.ValueObjects;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using DomainLayer.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace ApplicationLayer.Services.Teacher.Impl;
 
@@ -126,46 +126,77 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 		}
 		else
 		{
-			// Load submission without Student navigation (to avoid decryption issues)
-			var submission = await _unitOfWork.StudentSubmissions
-				.Query()
-				.Include(s => s.Class)
-					.ThenInclude(c => c!.Topic)
-				.Include(s => s.ClassMarks)
-					.ThenInclude(m => m.Teacher)
-				.Include(s => s.Attachments)
-				.FirstOrDefaultAsync(s => s.Id == submissionId, ct);
+			// Load submission using GetByIdAsync (no Query())
+			var submission = await _unitOfWork.StudentSubmissions.GetByIdAsync(submissionId, ct);
 			
 			if (submission == null)
 			{
 				throw new KeyNotFoundException($"Submission {submissionId} not found.");
 			}
 
-			// Load student separately using ListAsync (which uses raw SQL with AES_DECRYPT)
+			// Load related entities separately
+			var classSession = await _unitOfWork.ClassSessions.GetByIdAsync(submission.ClassId, ct);
+			Topic? topic = null;
+			Discipline? discipline = null;
+			if (classSession != null && classSession.TopicId != 0)
+			{
+				topic = await _unitOfWork.Topics.GetByIdAsync(classSession.TopicId, ct);
+				if (topic != null)
+				{
+					discipline = await _unitOfWork.Disciplines.GetByIdAsync(topic.DisciplineId, ct);
+				}
+			}
+
+			// Load student separately using GetByIdAsync (which uses raw SQL with AES_DECRYPT)
 			var student = await _unitOfWork.Students.GetByIdAsync(submission.StudentId, ct);
 			if (student == null)
 			{
 				throw new KeyNotFoundException($"Student {submission.StudentId} not found.");
 			}
 
+			// Load attachments separately
+			var allAttachments = await _unitOfWork.StudentSubmissionAttachments.ListAsync(
+				a => a.SubmissionId == submissionId, ct);
+
+			// Load marks separately
+			var allMarks = await _unitOfWork.StudentClassMarks.ListAsync(
+				m => m.SubmissionId == submissionId, ct);
+
+			// Load teachers for marks
+			var teacherIds = allMarks
+				.Where(m => m.TeacherId.HasValue && m.TeacherId.Value != 0)
+				.Select(m => m.TeacherId!.Value)
+				.Distinct()
+				.ToList();
+			var teachers = new Dictionary<int, DomainLayer.Entities.Teacher>();
+			foreach (var markTeacherId in teacherIds)
+			{
+				var teacher = await _unitOfWork.Teachers.GetByIdAsync(markTeacherId, ct);
+				if (teacher != null)
+				{
+					teachers[markTeacherId] = teacher;
+				}
+			}
+
 			// Get max mark from class
-			maxMark = submission.Class?.MaxMark ?? 100;
+			maxMark = classSession?.MaxMark ?? 100;
 
 			// Build the summary manually
 			var studentName = student.GetFullName();
-			var className = submission.Class != null ? submission.Class.Name : string.Empty;
-			var disciplineId = submission.Class != null
-				? (submission.Class.DisciplineId ?? (submission.Class.Topic != null ? submission.Class.Topic.DisciplineId : 0))
-				: 0;
-			var disciplineName = submission.Class != null && submission.Class.Discipline != null
-				? submission.Class.Discipline.Name
-				: submission.Class != null && submission.Class.Topic != null && submission.Class.Topic.Discipline != null
-					? submission.Class.Topic.Discipline.Name
-					: string.Empty;
+			var className = classSession?.Name ?? string.Empty;
+			var disciplineId = discipline?.Id ?? (classSession?.DisciplineId ?? 0);
+			var disciplineName = discipline?.Name ?? string.Empty;
 
-			var latestMark = submission.ClassMarks
+			var latestMark = allMarks
 				.OrderByDescending(m => m.EvaluationDate)
 				.FirstOrDefault();
+
+			var teacherName = latestMark != null 
+				&& latestMark.TeacherId.HasValue 
+				&& latestMark.TeacherId.Value != 0 
+				&& teachers.ContainsKey(latestMark.TeacherId.Value)
+				? $"{teachers[latestMark.TeacherId.Value].LastName} {teachers[latestMark.TeacherId.Value].FirstName}"
+				: null;
 
 			found = new StudentSubmissionSummary(
 				submission.Id,
@@ -178,9 +209,9 @@ public sealed class TeacherSubmissionReviewAppService : ITeacherSubmissionReview
 				latestMark != null,
 				latestMark != null ? (byte?)latestMark.MarkHundred : null,
 				null,
-				latestMark?.Teacher != null ? $"{latestMark.Teacher.LastName} {latestMark.Teacher.FirstName}" : null,
+				teacherName,
 				submission.TextAnswer,
-				submission.Attachments
+				allAttachments
 					.OrderBy(a => a.FileName)
 					.Select(a => new StudentSubmissionAttachmentInfo(
 						a.Id,

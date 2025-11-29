@@ -1,0 +1,307 @@
+@page "/admin/teachers"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління викладачами - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-teachers-page">
+    <div class="page-header">
+        <h1>Управління викладачами</h1>
+        <p class="page-description">Керування каталогом викладачів</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="teachers-content">
+            <div class="teachers-header">
+                <div class="search-section">
+                    <input type="text" class="form-control search-input" 
+                           placeholder="Пошук викладачів (ім'я, email)..." 
+                           value="@searchTerm" 
+                           @oninput="HandleSearchInput" 
+                           @onkeypress="HandleSearchKeyPress" />
+                    <button class="btn btn-primary" @onclick="SearchTeachers">
+                        <i class="fas fa-search"></i> Пошук
+                    </button>
+                </div>
+                <button class="btn btn-primary" @onclick="@(() => ShowCreateForm())">
+                    <i class="fas fa-plus"></i> Додати викладача
+                </button>
+            </div>
+
+            <div class="teachers-list">
+                @if (teachersResult != null && teachersResult.Items != null && teachersResult.Items.Count > 0)
+                {
+                    <table class="teachers-table">
+                        <thead>
+                            <tr>
+                                <th>ПІБ</th>
+                                <th>Email</th>
+                                <th>Телефон</th>
+                                <th>Користувач</th>
+                                <th>Дії</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var teacher in teachersResult.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <a href="/admin/teachers/@teacher.Id" class="teacher-link">
+                                            @teacher.LastName @teacher.FirstName @teacher.MiddleName
+                                        </a>
+                                    </td>
+                                    <td>@teacher.Email</td>
+                                    <td>@teacher.Phone</td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(teacher.LinkedUserId))
+                                        {
+                                            <span class="badge badge-success">Так</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-secondary">Ні</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <a href="/admin/teachers/@teacher.Id" class="btn-icon btn-view" title="Деталі">
+                                                <i class="fas fa-eye"></i>
+                                            </a>
+                                            <button class="btn-icon btn-edit" @onclick="() => HandleEdit(teacher)" title="Редагувати">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button class="btn-icon btn-delete" @onclick="() => HandleDelete(teacher)" title="Видалити">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    @if (teachersResult.TotalCount > pageSize)
+                    {
+                        <div class="pagination">
+                            <button class="btn btn-secondary" @onclick="PreviousPage" disabled="@(currentPage <= 1)">
+                                <i class="fas fa-chevron-left"></i> Попередня
+                            </button>
+                            <span class="page-info">Сторінка @currentPage з @totalPages</span>
+                            <button class="btn btn-secondary" @onclick="NextPage" disabled="@(currentPage >= totalPages)">
+                                Наступна <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="empty-message">Немає викладачів</p>
+                }
+            </div>
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <TeacherForm TeacherId="@editingTeacherId" 
+                    OnSave="HandleSaveTeacher" 
+                    OnCancel="HandleCancelForm" />
+    }
+
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelDelete">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Підтвердження видалення</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете видалити цього викладача?</p>
+                    <p class="warning-text">Це також видалить всі призначення до дисциплін та організацій.</p>
+                    <p><strong>@deletingTeacherName</strong></p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelDelete">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IAdminDirectoryService AdminDirectoryService { get; set; } = null!;
+
+    private ApplicationLayer.DTOs.Admin.PagedResult<TeacherDto>? teachersResult;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalPages = 1;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showForm = false;
+    private bool showDeleteConfirm = false;
+    private int? editingTeacherId;
+    private int? deletingTeacherId;
+    private string deletingTeacherName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTeachers();
+    }
+
+    private async Task LoadTeachers()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var query = new TeacherQuery(
+                string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm,
+                currentPage,
+                pageSize
+            );
+            teachersResult = await AdminDirectoryService.GetTeachersAsync(query);
+            totalPages = (int)Math.Ceiling((double)teachersResult.TotalCount / pageSize);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void HandleSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private async Task HandleSearchKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchTeachers();
+        }
+    }
+
+    private async Task SearchTeachers()
+    {
+        currentPage = 1;
+        await LoadTeachers();
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadTeachers();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadTeachers();
+        }
+    }
+
+    private void ShowCreateForm()
+    {
+        editingTeacherId = null;
+        showForm = true;
+    }
+
+    private void HandleEdit(TeacherDto teacher)
+    {
+        editingTeacherId = teacher.Id;
+        showForm = true;
+    }
+
+    private void HandleDelete(TeacherDto teacher)
+    {
+        deletingTeacherId = teacher.Id;
+        deletingTeacherName = $"{teacher.LastName} {teacher.FirstName} {teacher.MiddleName}";
+        showDeleteConfirm = true;
+    }
+
+    private async Task HandleSaveTeacher(CreateTeacherCommand? createCommand, UpdateTeacherCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                await AdminDirectoryService.CreateTeacherAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminDirectoryService.UpdateTeacherAsync(updateCommand);
+            }
+
+            showForm = false;
+            editingTeacherId = null;
+            await LoadTeachers();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showForm = false;
+        editingTeacherId = null;
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteConfirm = false;
+        deletingTeacherId = null;
+        deletingTeacherName = string.Empty;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deletingTeacherId.HasValue)
+        {
+            try
+            {
+                await AdminDirectoryService.RemoveTeacherAsync(deletingTeacherId.Value);
+                showDeleteConfirm = false;
+                deletingTeacherId = null;
+                deletingTeacherName = string.Empty;
+                await LoadTeachers();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка видалення: {ex.Message}";
+                showDeleteConfirm = false;
+            }
+        }
+    }
+}
+

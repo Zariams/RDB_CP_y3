@@ -1,3 +1,4 @@
+using ApplicationLayer.Interfaces;
 using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Repositories;
 using InfrastructureLayer.Persistence.DbContexts;
@@ -42,6 +43,10 @@ namespace InfrastructureLayer.Services
 
 			// Export services
 			services.AddScoped<ICsvExportService, CsvExportService>();
+			services.AddScoped<IXlsExportService, XlsExportService>();
+
+			// Identity query service
+			services.AddScoped<IIdentityQueryService, IdentityQueryService>();
 
 			// Domain event dispatcher
 			services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
@@ -109,6 +114,28 @@ namespace InfrastructureLayer.Services
 					uow.Teachers,
 					uow.UniversityOrganizations,
 					dispatcher);
+			});
+			services.AddScoped<DomainLayer.Interfaces.Services.IAdminDirectoryService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.AdminDirectoryService(
+					uow.Students,
+					uow.Teachers,
+					uow.TeacherDisciplineRoles,
+					uow.Disciplines,
+					uow.UniversityOrganizations);
+			});
+			services.AddScoped<DomainLayer.Interfaces.Services.IAdminSubmissionService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.AdminSubmissionService(
+					uow.StudentSubmissions,
+					uow.Students,
+					uow.StudentClassMarks,
+					uow.ClassSessions,
+					uow.Topics,
+					uow.Disciplines,
+					uow.StudentSubmissionAttachments);
 			});
 
             return services;

@@ -1,0 +1,337 @@
+@page "/admin/curriculum"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Services.Public
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління навчальними планами - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-curriculum-page">
+    <div class="page-header">
+        <h1>Управління навчальними планами</h1>
+        <p class="page-description">Керування навчальними планами за спеціальностями</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="curriculum-content">
+            <div class="speciality-selector-section">
+                <div class="form-group">
+                    <label for="specialitySelect">Спеціальність:</label>
+                    <InputSelect id="specialitySelect" @bind-Value="selectedSpecialityId" class="form-control" @onchange="HandleSpecialityChanged">
+                        <option value="0">-- Оберіть спеціальність --</option>
+                        @if (specialities != null)
+                        {
+                            @foreach (var spec in specialities)
+                            {
+                                <option value="@spec.Id">@spec.Name</option>
+                            }
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+
+            @if (selectedSpecialityId > 0)
+            {
+                <div class="curriculum-tree-container">
+                    <div class="curriculum-tree-header">
+                        <h2>Навчальний план</h2>
+                        <button class="btn btn-primary" @onclick="@(() => ShowCreateForm("рік набору"))">
+                            <i class="fas fa-plus"></i> Додати рік набору
+                        </button>
+                    </div>
+                    <div class="curriculum-tree">
+                        @if (curriculumTree != null && curriculumTree.Count > 0)
+                        {
+                            @foreach (var rootNode in GetRootNodes())
+                            {
+                                <EditableCurriculumTreeNode Node="rootNode" 
+                                                             Level="0" 
+                                                             AllNodes="curriculumTree"
+                                                             OnEdit="@HandleEditNode" 
+                                                             OnDelete="@HandleDeleteNode" 
+                                                             OnAddChild="@HandleAddChild" />
+                            }
+                        }
+                        else
+                        {
+                            <p class="empty-message">Немає навчального плану для цієї спеціальності</p>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="info-message">
+                    <p>Оберіть спеціальність для перегляду та редагування навчального плану</p>
+                </div>
+            }
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <CurriculumNodeForm NodeId="@editingNodeId" 
+                           ParentId="@parentNodeId" 
+                           NodeType="@nodeType"
+                           SpecialityId="@selectedSpecialityId"
+                           OnSave="@saveCallback" 
+                           OnCancel="HandleCancelForm" />
+    }
+
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelDelete">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Підтвердження видалення</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете видалити цей елемент навчального плану?</p>
+                    <p class="warning-text">Це також видалить всі дочірні елементи.</p>
+                    <p><strong>@deletingNodeName</strong></p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelDelete">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private ICurriculumBrowseAppService CurriculumService { get; set; } = null!;
+    [Inject] private IAdminCurriculumService AdminCurriculumService { get; set; } = null!;
+    [Inject] private IOrganizationBrowseAppService OrganizationService { get; set; } = null!;
+
+    private IReadOnlyList<SpecialityDto>? specialities;
+    private IReadOnlyList<CurriculumNodeDto>? curriculumTree;
+    private short selectedSpecialityId = 0;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showForm = false;
+    private bool showDeleteConfirm = false;
+    private int? editingNodeId;
+    private int? parentNodeId;
+    private string? nodeType;
+    private int? deletingNodeId;
+    private string deletingNodeName = string.Empty;
+    private EventCallback<(CreateCurriculumPlanCommand?, CreateCurriculumNodeCommand?, UpdateCurriculumPlanCommand?, UpdateCurriculumNodeCommand?)> saveCallback;
+
+    protected override async Task OnInitializedAsync()
+    {
+        saveCallback = EventCallback.Factory.Create<(CreateCurriculumPlanCommand?, CreateCurriculumNodeCommand?, UpdateCurriculumPlanCommand?, UpdateCurriculumNodeCommand?)>(this, HandleSaveNode);
+        await LoadSpecialities();
+    }
+
+    private async Task LoadSpecialities()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            // Get all specialities by iterating through organization tree
+            var orgTree = await OrganizationService.GetOrganizationTreeAsync(includeGroups: false);
+            var allSpecialities = new List<SpecialityDto>();
+            
+            foreach (var faculty in orgTree)
+            {
+                var departments = await OrganizationService.GetDepartmentsByFacultyAsync(faculty.Id);
+                foreach (var dept in departments)
+                {
+                    var specs = await OrganizationService.GetSpecialitiesByDepartmentAsync(dept.Id);
+                    allSpecialities.AddRange(specs);
+                }
+            }
+            
+            specialities = allSpecialities;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSpecialityChanged()
+    {
+        if (selectedSpecialityId > 0)
+        {
+            await LoadCurriculumTree();
+        }
+        else
+        {
+            curriculumTree = null;
+        }
+    }
+
+    private async Task LoadCurriculumTree()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            curriculumTree = await CurriculumService.GetCurriculumBySpecialityAsync(selectedSpecialityId);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCreateForm(string type, int? parentId = null)
+    {
+        editingNodeId = null;
+        parentNodeId = parentId;
+        nodeType = type;
+        showForm = true;
+    }
+
+    private void HandleAddChild(CurriculumNodeDto node)
+    {
+        string childType = node.Type switch
+        {
+            "рік набору" => "семестр",
+            "семестр" => "дисципліна",
+            _ => "дисципліна"
+        };
+        ShowCreateForm(childType, node.Id);
+    }
+
+    private void HandleEditNode(CurriculumNodeDto node)
+    {
+        editingNodeId = node.Id;
+        parentNodeId = node.ParentId;
+        nodeType = node.Type;
+        showForm = true;
+    }
+
+    private void HandleDeleteNode(CurriculumNodeDto node)
+    {
+        deletingNodeId = node.Id;
+        deletingNodeName = node.Name;
+        showDeleteConfirm = true;
+    }
+
+    private async Task HandleSaveNode((CreateCurriculumPlanCommand?, CreateCurriculumNodeCommand?, UpdateCurriculumPlanCommand?, UpdateCurriculumNodeCommand?) commands)
+    {
+        try
+        {
+            var (createPlan, createNode, updatePlan, updateNode) = commands;
+            
+            if (createPlan != null)
+            {
+                await AdminCurriculumService.CreateCurriculumPlanAsync(createPlan);
+            }
+            else if (createNode != null)
+            {
+                await AdminCurriculumService.CreateCurriculumPlanNodeAsync(createNode);
+            }
+            else if (updatePlan != null)
+            {
+                await AdminCurriculumService.UpdateCurriculumPlanAsync(updatePlan);
+            }
+            else if (updateNode != null)
+            {
+                await AdminCurriculumService.UpdateCurriculumPlanNodeAsync(updateNode);
+            }
+
+            showForm = false;
+            editingNodeId = null;
+            parentNodeId = null;
+            nodeType = null;
+            await LoadCurriculumTree();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showForm = false;
+        editingNodeId = null;
+        parentNodeId = null;
+        nodeType = null;
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteConfirm = false;
+        deletingNodeId = null;
+        deletingNodeName = string.Empty;
+    }
+
+    private IReadOnlyList<CurriculumNodeDto> GetRootNodes()
+    {
+        if (curriculumTree == null)
+            return Array.Empty<CurriculumNodeDto>();
+        
+        // Root nodes should be "рік набору" (enroll year) nodes
+        // They have ParentId == null and Type == "рік набору"
+        return curriculumTree
+            .Where(n => n.ParentId == null && n.Type == "рік набору")
+            .OrderBy(n => n.Name)
+            .ToList();
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deletingNodeId.HasValue)
+        {
+            try
+            {
+                // Determine if it's a plan or node - for now, try node first
+                await AdminCurriculumService.DeleteCurriculumPlanNodeAsync(deletingNodeId.Value);
+                showDeleteConfirm = false;
+                deletingNodeId = null;
+                deletingNodeName = string.Empty;
+                await LoadCurriculumTree();
+            }
+            catch (Exception ex)
+            {
+                // If node delete fails, try plan delete
+                try
+                {
+                    await AdminCurriculumService.DeleteCurriculumPlanAsync(deletingNodeId.Value);
+                    showDeleteConfirm = false;
+                    deletingNodeId = null;
+                    deletingNodeName = string.Empty;
+                    await LoadCurriculumTree();
+                }
+                catch (Exception ex2)
+                {
+                    errorMessage = $"Помилка видалення: {ex2.Message}";
+                    showDeleteConfirm = false;
+                }
+            }
+        }
+    }
+}
+

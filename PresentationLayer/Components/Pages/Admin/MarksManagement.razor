@@ -1,0 +1,339 @@
+@page "/admin/marks"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління оцінками - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-marks-page">
+    <div class="page-header">
+        <h1>Управління оцінками</h1>
+        <p class="page-description">Перегляд та редагування оцінок студентів</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="marks-content">
+            <!-- Tabs -->
+            <div class="tabs">
+                <button class="tab @(activeTab == "class" ? "active" : "")" @onclick="@(() => SwitchTab("class"))">
+                    Оцінки за заняття
+                </button>
+                <button class="tab @(activeTab == "discipline" ? "active" : "")" @onclick="@(() => SwitchTab("discipline"))">
+                    Оцінки за дисципліни
+                </button>
+                <button class="tab @(activeTab == "history" ? "active" : "")" @onclick="@(() => SwitchTab("history"))">
+                    Історія змін
+                </button>
+            </div>
+
+            <!-- Class Marks Tab -->
+            @if (activeTab == "class")
+            {
+                <div class="tab-content">
+                    <div class="table-header">
+                        <button class="btn btn-primary" @onclick="@(() => ShowClassMarkForm(null))">
+                            <i class="fas fa-plus"></i> Додати оцінку за заняття
+                        </button>
+                    </div>
+                    <ClassMarksTable Marks="@classMarksResult" 
+                                    OnEdit="ShowClassMarkForm" 
+                                    OnDelete="HandleDeleteClassMark" 
+                                    OnFilter="HandleClassMarksFilter" />
+                </div>
+            }
+
+            <!-- Discipline Marks Tab -->
+            @if (activeTab == "discipline")
+            {
+                <div class="tab-content">
+                    <div class="table-header">
+                        <button class="btn btn-primary" @onclick="@(() => ShowDisciplineMarkForm(null))">
+                            <i class="fas fa-plus"></i> Додати оцінку за дисципліну
+                        </button>
+                    </div>
+                    <DisciplineMarksTable Marks="@disciplineMarksResult" 
+                                         OnEdit="ShowDisciplineMarkForm" 
+                                         OnDelete="HandleDeleteDisciplineMark" 
+                                         OnFilter="HandleDisciplineMarksFilter" />
+                </div>
+            }
+
+            <!-- History Tab -->
+            @if (activeTab == "history")
+            {
+                <div class="tab-content">
+                    <MarkHistoryTable History="@markHistory" 
+                                     OnFilter="HandleHistoryFilter" />
+                </div>
+            }
+        </div>
+    }
+
+    <!-- Class Mark Form -->
+    @if (showClassMarkForm)
+    {
+        <ClassMarkForm Mark="@editingClassMark" 
+                      OnSave="HandleSaveClassMark" 
+                      OnCancel="HandleCancelForm" />
+    }
+
+    <!-- Discipline Mark Form -->
+    @if (showDisciplineMarkForm)
+    {
+        <DisciplineMarkForm Mark="@editingDisciplineMark" 
+                           OnSave="HandleSaveDisciplineMark" 
+                           OnCancel="HandleCancelForm" />
+    }
+
+    <!-- Delete Confirmation -->
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelDelete">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Підтвердження видалення</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете видалити цю оцінку?</p>
+                    <p class="warning-text">Ця дія буде зафіксована в історії змін.</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelDelete">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IAdminMarksService MarksService { get; set; } = null!;
+
+    private string activeTab = "class";
+    private bool isLoading = true;
+    private string? errorMessage;
+    private ApplicationLayer.DTOs.Admin.PagedResult<ApplicationLayer.DTOs.Admin.ClassMarkDto>? classMarksResult;
+    private ApplicationLayer.DTOs.Admin.PagedResult<ApplicationLayer.DTOs.Admin.DisciplineMarkDto>? disciplineMarksResult;
+    private IReadOnlyList<MarkLogEntryDto>? markHistory;
+    private bool showClassMarkForm = false;
+    private bool showDisciplineMarkForm = false;
+    private bool showDeleteConfirm = false;
+    private ApplicationLayer.DTOs.Admin.ClassMarkDto? editingClassMark;
+    private ApplicationLayer.DTOs.Admin.DisciplineMarkDto? editingDisciplineMark;
+    private DeleteMarkInfo? deletingMark;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClassMarks();
+    }
+
+    private async Task SwitchTab(string tab)
+    {
+        activeTab = tab;
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            if (tab == "class")
+            {
+                await LoadClassMarks();
+            }
+            else if (tab == "discipline")
+            {
+                await LoadDisciplineMarks();
+            }
+            else if (tab == "history")
+            {
+                await LoadMarkHistory();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadClassMarks(MarkQuery? query = null)
+    {
+        try
+        {
+            classMarksResult = await MarksService.GetClassMarksAsync(query);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження оцінок за заняття: {ex.Message}";
+        }
+    }
+
+    private async Task LoadDisciplineMarks(MarkQuery? query = null)
+    {
+        try
+        {
+            disciplineMarksResult = await MarksService.GetDisciplineMarksAsync(query);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження оцінок за дисципліни: {ex.Message}";
+        }
+    }
+
+    private async Task LoadMarkHistory(int? studentId = null, int? classId = null, int? disciplineId = null)
+    {
+        try
+        {
+            if (studentId.HasValue)
+            {
+                markHistory = await MarksService.GetMarkHistoryAsync(studentId.Value, classId, disciplineId);
+            }
+            else
+            {
+                markHistory = Array.Empty<MarkLogEntryDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження історії: {ex.Message}";
+        }
+    }
+
+    private void ShowClassMarkForm(ApplicationLayer.DTOs.Admin.ClassMarkDto? mark)
+    {
+        editingClassMark = mark;
+        showClassMarkForm = true;
+    }
+
+    private void ShowDisciplineMarkForm(ApplicationLayer.DTOs.Admin.DisciplineMarkDto? mark)
+    {
+        editingDisciplineMark = mark;
+        showDisciplineMarkForm = true;
+    }
+
+    private async Task HandleSaveClassMark(AdminRecordClassMarkCommand command)
+    {
+        try
+        {
+            await MarksService.RecordOrUpdateClassMarkAsync(command);
+            showClassMarkForm = false;
+            editingClassMark = null;
+            await LoadClassMarks();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private async Task HandleSaveDisciplineMark(AdminRecordDisciplineMarkCommand command)
+    {
+        try
+        {
+            await MarksService.RecordOrUpdateDisciplineMarkAsync(command);
+            showDisciplineMarkForm = false;
+            editingDisciplineMark = null;
+            await LoadDisciplineMarks();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleDeleteClassMark(ApplicationLayer.DTOs.Admin.ClassMarkDto mark)
+    {
+        deletingMark = new DeleteMarkInfo { Type = "class", StudentId = mark.StudentId, ClassId = mark.ClassId, TryNumber = mark.TryNumber };
+        showDeleteConfirm = true;
+    }
+
+    private void HandleDeleteDisciplineMark(ApplicationLayer.DTOs.Admin.DisciplineMarkDto mark)
+    {
+        deletingMark = new DeleteMarkInfo { Type = "discipline", StudentId = mark.StudentId, DisciplineId = mark.DisciplineId, TryNumber = mark.TryNumber };
+        showDeleteConfirm = true;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deletingMark != null)
+        {
+            try
+            {
+                if (deletingMark.Type == "class")
+                {
+                    await MarksService.RemoveClassMarkAsync(deletingMark.StudentId, deletingMark.ClassId!.Value, deletingMark.TryNumber);
+                    await LoadClassMarks();
+                }
+                else
+                {
+                    await MarksService.RemoveDisciplineMarkAsync(deletingMark.StudentId, deletingMark.DisciplineId!.Value, deletingMark.TryNumber);
+                    await LoadDisciplineMarks();
+                }
+                showDeleteConfirm = false;
+                deletingMark = null;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка видалення: {ex.Message}";
+                showDeleteConfirm = false;
+            }
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showClassMarkForm = false;
+        showDisciplineMarkForm = false;
+        editingClassMark = null;
+        editingDisciplineMark = null;
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteConfirm = false;
+        deletingMark = null;
+    }
+
+    private async Task HandleClassMarksFilter(MarkQuery query)
+    {
+        await LoadClassMarks(query);
+    }
+
+    private async Task HandleDisciplineMarksFilter(MarkQuery query)
+    {
+        await LoadDisciplineMarks(query);
+    }
+
+    private async Task HandleHistoryFilter(int? studentId, int? classId, int? disciplineId)
+    {
+        await LoadMarkHistory(studentId, classId, disciplineId);
+    }
+
+    private class DeleteMarkInfo
+    {
+        public string Type { get; set; } = string.Empty;
+        public int StudentId { get; set; }
+        public int? ClassId { get; set; }
+        public int? DisciplineId { get; set; }
+        public byte TryNumber { get; set; }
+    }
+}
+

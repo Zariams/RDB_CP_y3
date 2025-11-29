@@ -1,11 +1,9 @@
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace InfrastructureLayer.Services.Interfaces;
 
-public interface ICsvExportService
+/// <summary>
+/// Service for exporting data to CSV format.
+/// </summary>
+public interface ICsvExportService : IExportService
 {
-    Task<ExportResult> ExportAsync<T>(IEnumerable<T> rows, string fileNameBase, CancellationToken ct = default);
 }
 

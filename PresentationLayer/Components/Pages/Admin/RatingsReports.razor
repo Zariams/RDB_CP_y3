@@ -1,0 +1,486 @@
+@page "/admin/reports/ratings"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using DomainLayer.Interfaces
+@using DomainLayer.ValueObjects
+@using Microsoft.JSInterop
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Рейтингові списки - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-ratings-page">
+    <div class="page-header">
+        <h1>Рейтингові списки</h1>
+        <p class="page-description">Генерація та експорт рейтингових списків студентів</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="ratings-content">
+            <!-- Filters Section -->
+            <div class="filters-section">
+                <div class="filter-row">
+                    <div class="filter-group">
+                        <label>Область вибору:</label>
+                        <div class="scope-selector">
+                            <input type="radio" id="scope-group" name="scope" value="group" checked="@(selectedScope == "group")" @onchange="@(() => { selectedScope = "group"; HandleScopeChange(); })" />
+                            <label for="scope-group">За групою</label>
+                            <input type="radio" id="scope-speciality" name="scope" value="speciality" checked="@(selectedScope == "speciality")" @onchange="@(() => { selectedScope = "speciality"; HandleScopeChange(); })" />
+                            <label for="scope-speciality">За спеціальністю</label>
+                            <input type="radio" id="scope-course" name="scope" value="course" checked="@(selectedScope == "course")" @onchange="@(() => { selectedScope = "course"; HandleScopeChange(); })" />
+                            <label for="scope-course">За курсом</label>
+                            <input type="radio" id="scope-faculty" name="scope" value="faculty" checked="@(selectedScope == "faculty")" @onchange="@(() => { selectedScope = "faculty"; HandleScopeChange(); })" />
+                            <label for="scope-faculty">За факультетом</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filter-row">
+                    @if (selectedScope == "group")
+                    {
+                        <div class="filter-group">
+                            <label for="groupId">Група:</label>
+                            <div class="searchable-dropdown">
+                                <input type="text" 
+                                       id="groupId" 
+                                       class="form-control" 
+                                       placeholder="Введіть назву для пошуку..." 
+                                       value="@(selectedGroupId > 0 ? groups.FirstOrDefault(g => g.Id == selectedGroupId)?.Name : "")"
+                                       @oninput="HandleGroupSearch"
+                                       @onfocus="HandleGroupFocus" />
+                                @if (ShowGroupDropdown)
+                                {
+                                    <div class="dropdown-list" @onmouseleave="() => ShowGroupDropdown = false">
+                                        @foreach (var group in filteredGroups)
+                                        {
+                                            <div class="dropdown-item" @onmousedown="() => { selectedGroupId = group.Id; groupSearchText = group.Name; ShowGroupDropdown = false; }">
+                                                @group.Name
+                                            </div>
+                                        }
+                                        @if (filteredGroups.Count == 0)
+                                        {
+                                            <div class="dropdown-item disabled">Нічого не знайдено</div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (selectedScope == "speciality")
+                    {
+                        <div class="filter-group">
+                            <label for="specialityId">Спеціальність:</label>
+                            <div class="searchable-dropdown">
+                                <input type="text" 
+                                       id="specialityId" 
+                                       class="form-control" 
+                                       placeholder="Введіть назву для пошуку..." 
+                                       value="@(selectedSpecialityId > 0 ? specialities.FirstOrDefault(s => s.Id == selectedSpecialityId)?.Name : "")"
+                                       @oninput="HandleSpecialitySearch"
+                                       @onfocus="HandleSpecialityFocus" />
+                                @if (ShowSpecialityDropdown)
+                                {
+                                    <div class="dropdown-list" @onmouseleave="() => ShowSpecialityDropdown = false">
+                                        @foreach (var speciality in filteredSpecialities)
+                                        {
+                                            <div class="dropdown-item" @onmousedown="() => { selectedSpecialityId = speciality.Id; specialitySearchText = speciality.Name; ShowSpecialityDropdown = false; }">
+                                                @speciality.Name
+                                            </div>
+                                        }
+                                        @if (filteredSpecialities.Count == 0)
+                                        {
+                                            <div class="dropdown-item disabled">Нічого не знайдено</div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (selectedScope == "course")
+                    {
+                        <div class="filter-group">
+                            <label for="course">Курс:</label>
+                            <select id="course" class="form-control" @bind="selectedCourse" @bind:after="HandleFilterChange">
+                                <option value="0">-- Оберіть курс --</option>
+                                <option value="1">1 курс</option>
+                                <option value="2">2 курс</option>
+                                <option value="3">3 курс</option>
+                                <option value="4">4 курс</option>
+                                <option value="5">5 курс</option>
+                                <option value="6">6 курс</option>
+                            </select>
+                        </div>
+                    }
+                    else if (selectedScope == "faculty")
+                    {
+                        <div class="filter-group">
+                            <label for="facultyId">Факультет:</label>
+                            <div class="searchable-dropdown">
+                                <input type="text" 
+                                       id="facultyId" 
+                                       class="form-control" 
+                                       placeholder="Введіть назву для пошуку..." 
+                                       value="@(selectedFacultyId > 0 ? faculties.FirstOrDefault(f => f.Id == selectedFacultyId)?.Name : "")"
+                                       @oninput="HandleFacultySearch"
+                                       @onfocus="HandleFacultyFocus" />
+                                @if (ShowFacultyDropdown)
+                                {
+                                    <div class="dropdown-list" @onmouseleave="() => ShowFacultyDropdown = false">
+                                        @foreach (var faculty in filteredFaculties)
+                                        {
+                                            <div class="dropdown-item" @onmousedown="() => { selectedFacultyId = faculty.Id; facultySearchText = faculty.Name; ShowFacultyDropdown = false; }">
+                                                @faculty.Name
+                                            </div>
+                                        }
+                                        @if (filteredFaculties.Count == 0)
+                                        {
+                                            <div class="dropdown-item disabled">Нічого не знайдено</div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <div class="filter-row">
+                    <div class="filter-group">
+                        <label>Семестр:</label>
+                        <div class="semester-selector">
+                            <input type="radio" id="semester-current" name="semester" value="current" checked="@(semesterOption == "current")" @onchange="@(() => { semesterOption = "current"; })" />
+                            <label for="semester-current">Поточний семестр</label>
+                            <input type="radio" id="semester-all" name="semester" value="all" checked="@(semesterOption == "all")" @onchange="@(() => { semesterOption = "all"; })" />
+                            <label for="semester-all">Всі семестри</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filter-actions">
+                    <button class="btn btn-primary" @onclick="ApplyFilters">
+                        <i class="fas fa-filter"></i> Застосувати
+                    </button>
+                    <button class="btn btn-secondary" @onclick="ResetFilters">
+                        <i class="fas fa-redo"></i> Скинути
+                    </button>
+                </div>
+            </div>
+
+            <!-- Export Controls -->
+            @if (ratings != null && ratings.Count > 0)
+            {
+                <div class="export-section">
+                    <button class="btn btn-success" @onclick="ExportToCsv" disabled="@isExporting">
+                        <i class="fas fa-file-csv"></i> Експорт у CSV
+                    </button>
+                    <button class="btn btn-success" @onclick="ExportToXls" disabled="@isExporting">
+                        <i class="fas fa-file-excel"></i> Експорт у XLS
+                    </button>
+                    @if (isExporting)
+                    {
+                        <span class="export-status">Експорт...</span>
+                    }
+                </div>
+            }
+
+            <!-- Rating Table -->
+            <div class="ratings-table-section">
+                @if (ratings != null && ratings.Count > 0)
+                {
+                    <RatingTable Ratings="@ratings" 
+                                SortColumn="@sortColumn" 
+                                SortDirection="@sortDirection" 
+                                OnSort="HandleSort" />
+                }
+                else if (ratings != null)
+                {
+                    <p class="empty-message">Немає даних для відображення</p>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IAdminRatingsService RatingsService { get; set; } = null!;
+    [Inject] private IUnitOfWork UnitOfWork { get; set; } = null!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
+
+    private IReadOnlyList<StudentRatingDto>? ratings;
+    private List<GroupOption> groups = new();
+    private List<SpecialityOption> specialities = new();
+    private List<FacultyOption> faculties = new();
+    private string selectedScope = "group";
+    private int selectedGroupId = 0;
+    private int selectedSpecialityId = 0;
+    private int? selectedCourse = null;
+    private int selectedFacultyId = 0;
+    private string semesterOption = "current";
+    private string sortColumn = "MarkHundred";
+    private string sortDirection = "desc";
+    private bool isLoading = true;
+    private bool isExporting = false;
+    private string? errorMessage;
+    
+    // Search functionality
+    private string groupSearchText = string.Empty;
+    private string specialitySearchText = string.Empty;
+    private string facultySearchText = string.Empty;
+    private bool ShowGroupDropdown = false;
+    private bool ShowSpecialityDropdown = false;
+    private bool ShowFacultyDropdown = false;
+    
+    private IReadOnlyList<GroupOption> filteredGroups => 
+        string.IsNullOrWhiteSpace(groupSearchText) 
+            ? groups 
+            : groups.Where(g => g.Name.Contains(groupSearchText, StringComparison.OrdinalIgnoreCase)).ToList();
+    
+    private IReadOnlyList<SpecialityOption> filteredSpecialities => 
+        string.IsNullOrWhiteSpace(specialitySearchText) 
+            ? specialities 
+            : specialities.Where(s => s.Name.Contains(specialitySearchText, StringComparison.OrdinalIgnoreCase)).ToList();
+    
+    private IReadOnlyList<FacultyOption> filteredFaculties => 
+        string.IsNullOrWhiteSpace(facultySearchText) 
+            ? faculties 
+            : faculties.Where(f => f.Name.Contains(facultySearchText, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrganizationData();
+        await LoadRatings();
+    }
+
+    private async Task LoadOrganizationData()
+    {
+        try
+        {
+            var orgUnits = await UnitOfWork.UniversityOrganizations.ListAsync();
+            groups = orgUnits
+                .Where(o => o.Type == UniversityOrganizationType.Group)
+                .Select(o => new GroupOption { Id = o.Id, Name = o.Name })
+                .OrderBy(o => o.Name)
+                .ToList();
+            specialities = orgUnits
+                .Where(o => o.Type == UniversityOrganizationType.Speciality)
+                .Select(o => new SpecialityOption { Id = o.Id, Name = o.Name })
+                .OrderBy(o => o.Name)
+                .ToList();
+            faculties = orgUnits
+                .Where(o => o.Type == UniversityOrganizationType.Faculty)
+                .Select(o => new FacultyOption { Id = o.Id, Name = o.Name })
+                .OrderBy(o => o.Name)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження організаційних одиниць: {ex.Message}";
+        }
+    }
+
+    private async Task LoadRatings()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var query = BuildRatingQuery();
+            ratings = await RatingsService.GetRatingsAsync(query);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження рейтингів: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private RatingQuery BuildRatingQuery()
+    {
+        int? groupId = selectedScope == "group" && selectedGroupId > 0 ? selectedGroupId : null;
+        int? specialityId = selectedScope == "speciality" && selectedSpecialityId > 0 ? selectedSpecialityId : null;
+        int? course = selectedScope == "course" && selectedCourse.HasValue && selectedCourse.Value > 0 ? selectedCourse.Value : null;
+        int? facultyId = selectedScope == "faculty" && selectedFacultyId > 0 ? selectedFacultyId : null;
+        bool currentSemesterOnly = semesterOption == "current";
+
+        return new RatingQuery(
+            groupId,
+            specialityId,
+            course,
+            facultyId,
+            currentSemesterOnly
+        );
+    }
+
+    private void HandleScopeChange()
+    {
+        // Reset specific selection when scope changes
+        selectedGroupId = 0;
+        selectedSpecialityId = 0;
+        selectedCourse = null;
+        selectedFacultyId = 0;
+        groupSearchText = string.Empty;
+        specialitySearchText = string.Empty;
+        facultySearchText = string.Empty;
+        ShowGroupDropdown = false;
+        ShowSpecialityDropdown = false;
+        ShowFacultyDropdown = false;
+        StateHasChanged();
+    }
+
+    private async Task HandleFilterChange()
+    {
+        // Auto-apply filters when changed
+        // await ApplyFilters();
+    }
+
+    private void HandleGroupSearch(ChangeEventArgs e)
+    {
+        groupSearchText = e.Value?.ToString() ?? string.Empty;
+        ShowGroupDropdown = true;
+    }
+
+    private void HandleGroupFocus()
+    {
+        ShowGroupDropdown = true;
+    }
+
+    private void HandleSpecialitySearch(ChangeEventArgs e)
+    {
+        specialitySearchText = e.Value?.ToString() ?? string.Empty;
+        ShowSpecialityDropdown = true;
+    }
+
+    private void HandleSpecialityFocus()
+    {
+        ShowSpecialityDropdown = true;
+    }
+
+    private void HandleFacultySearch(ChangeEventArgs e)
+    {
+        facultySearchText = e.Value?.ToString() ?? string.Empty;
+        ShowFacultyDropdown = true;
+    }
+
+    private void HandleFacultyFocus()
+    {
+        ShowFacultyDropdown = true;
+    }
+
+    private async Task ApplyFilters()
+    {
+        await LoadRatings();
+    }
+
+    private async Task ResetFilters()
+    {
+        selectedScope = "group";
+        selectedGroupId = 0;
+        selectedSpecialityId = 0;
+        selectedCourse = null;
+        selectedFacultyId = 0;
+        semesterOption = "current";
+        await LoadRatings();
+    }
+
+    private void HandleSort(string column)
+    {
+        if (sortColumn == column)
+        {
+            sortDirection = sortDirection == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            sortColumn = column;
+            sortDirection = "desc";
+        }
+        StateHasChanged();
+    }
+
+    private async Task ExportToCsv()
+    {
+        if (ratings == null || ratings.Count == 0)
+            return;
+
+        isExporting = true;
+        try
+        {
+            var query = BuildRatingQuery();
+            var exportResult = await RatingsService.ExportRatingsCsvAsync(query);
+            await DownloadFile(exportResult.FileName, exportResult.ContentType, exportResult.Content);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка експорту: {ex.Message}";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private async Task ExportToXls()
+    {
+        if (ratings == null || ratings.Count == 0)
+            return;
+
+        isExporting = true;
+        try
+        {
+            var query = BuildRatingQuery();
+            var exportResult = await RatingsService.ExportRatingsExcelAsync(query);
+            await DownloadFile(exportResult.FileName, exportResult.ContentType, exportResult.Content);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка експорту: {ex.Message}";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private async Task DownloadFile(string fileName, string contentType, byte[] content)
+    {
+        var fileStream = new MemoryStream(content);
+        using var streamRef = new DotNetStreamReference(fileStream);
+        await JSRuntime.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+    }
+
+    private class GroupOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private class SpecialityOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private class FacultyOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}
+

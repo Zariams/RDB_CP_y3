@@ -1,0 +1,243 @@
+@page "/admin/organization"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Services.Public
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління організацією - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-organization-page">
+    <div class="page-header">
+        <h1>Управління організацією</h1>
+        <p class="page-description">Керування організаційною структурою університету</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="organization-content">
+            <div class="org-tree-container">
+                <div class="org-tree-header">
+                    <h2>Організаційна структура</h2>
+                    <button class="btn btn-primary" @onclick="@(() => ShowCreateForm())">
+                        <i class="fas fa-plus"></i> Додати кореневу одиницю
+                    </button>
+                </div>
+                <div class="org-tree">
+                    @if (organizationTree != null && organizationTree.Count > 0)
+                    {
+                        @foreach (var node in organizationTree)
+                        {
+                            <EditableOrgTreeNode Node="node" Level="0" 
+                                                 OnEdit="@HandleEditNode" 
+                                                 OnDelete="@HandleDeleteNode" 
+                                                 OnAddChild="@HandleAddChild"
+                                                 OnSelect="@HandleSelectNode" />
+                        }
+                    }
+                    else
+                    {
+                        <p class="empty-message">Немає організаційних одиниць</p>
+                    }
+                </div>
+            </div>
+
+            @if (selectedOrganizationId.HasValue)
+            {
+                <div class="teacher-occupation-section">
+                    <TeacherOccupationEditor OrganizationId="@selectedOrganizationId.Value" OnRefresh="HandleRefresh" />
+                </div>
+            }
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <OrgNodeForm NodeId="@editingNodeId" 
+                     ParentId="@parentNodeId" 
+                     NodeType="@nodeType"
+                     OnSave="@saveCallback" 
+                     OnCancel="HandleCancelForm" />
+    }
+
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelDelete">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Підтвердження видалення</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете видалити цю організаційну одиницю?</p>
+                    <p class="warning-text">Це також видалить всі дочірні одиниці.</p>
+                    <p><strong>@deletingNodeName</strong></p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelDelete">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IOrganizationBrowseAppService OrganizationService { get; set; } = null!;
+    [Inject] private IAdminOrganizationService AdminOrganizationService { get; set; } = null!;
+
+    private IReadOnlyList<OrganizationNodeDto>? organizationTree;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showForm = false;
+    private bool showDeleteConfirm = false;
+    private int? editingNodeId;
+    private int? parentNodeId;
+    private string? nodeType;
+    private int? deletingNodeId;
+    private string deletingNodeName = string.Empty;
+    private int? selectedOrganizationId;
+    private EventCallback<(CreateOrganizationUnitCommand?, UpdateOrganizationUnitCommand?)> saveCallback;
+
+    protected override async Task OnInitializedAsync()
+    {
+        saveCallback = EventCallback.Factory.Create<(CreateOrganizationUnitCommand?, UpdateOrganizationUnitCommand?)>(this, HandleSaveNode);
+        await LoadOrganizationTree();
+    }
+
+    private async Task LoadOrganizationTree()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            organizationTree = await OrganizationService.GetOrganizationTreeAsync(includeGroups: true);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCreateForm(int? parentId = null, string? type = null)
+    {
+        editingNodeId = null;
+        parentNodeId = parentId;
+        nodeType = type;
+        showForm = true;
+    }
+
+    private void HandleAddChild(OrganizationNodeDto node)
+    {
+        ShowCreateForm(node.Id, null);
+    }
+
+    private void HandleEditNode(OrganizationNodeDto node)
+    {
+        editingNodeId = node.Id;
+        parentNodeId = null; // Will be loaded from existing node
+        nodeType = node.Type;
+        showForm = true;
+    }
+
+    private void HandleDeleteNode(OrganizationNodeDto node)
+    {
+        deletingNodeId = node.Id;
+        deletingNodeName = node.Name;
+        showDeleteConfirm = true;
+    }
+
+    private void HandleSelectNode(OrganizationNodeDto node)
+    {
+        selectedOrganizationId = node.Id;
+    }
+
+    private async Task HandleRefresh()
+    {
+        // Refresh can trigger tree reload if needed
+        StateHasChanged();
+    }
+
+    private async Task HandleSaveNode((CreateOrganizationUnitCommand?, UpdateOrganizationUnitCommand?) commands)
+    {
+        try
+        {
+            var (createCommand, updateCommand) = commands;
+            if (createCommand != null)
+            {
+                await AdminOrganizationService.CreateOrganizationUnitAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminOrganizationService.UpdateOrganizationUnitAsync(updateCommand);
+            }
+
+            showForm = false;
+            editingNodeId = null;
+            parentNodeId = null;
+            nodeType = null;
+            await LoadOrganizationTree();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showForm = false;
+        editingNodeId = null;
+        parentNodeId = null;
+        nodeType = null;
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteConfirm = false;
+        deletingNodeId = null;
+        deletingNodeName = string.Empty;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deletingNodeId.HasValue)
+        {
+            try
+            {
+                await AdminOrganizationService.DeleteOrganizationUnitAsync(deletingNodeId.Value);
+                showDeleteConfirm = false;
+                deletingNodeId = null;
+                deletingNodeName = string.Empty;
+                await LoadOrganizationTree();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка видалення: {ex.Message}";
+                showDeleteConfirm = false;
+            }
+        }
+    }
+}
+

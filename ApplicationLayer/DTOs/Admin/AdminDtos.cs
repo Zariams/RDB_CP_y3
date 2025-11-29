@@ -211,6 +211,19 @@ public sealed record StudentRatingDto(
     string MarkNational,
     double? AverageScore);
 
+// Export-specific DTO without AverageScore property
+public sealed record StudentRatingExportDto(
+    int StudentId,
+    string StudentName,
+    int? GroupId,
+    string? GroupName,
+    int? SpecialityId,
+    string? SpecialityName,
+    int? FacultyId,
+    string? FacultyName,
+    byte MarkHundred,
+    string MarkNational);
+
 // Operations
 public sealed record RolloverCommand(int FromYear, int ToYear);
 public sealed record RecalculateRatingsCommand(int? SpecialityId, int? EnrollYear);

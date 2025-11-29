@@ -6,6 +6,7 @@ using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Services;
 using DomainLayer.ValueObjects;
 using Microsoft.Extensions.Logging;
+using System.Linq;
 
 namespace ApplicationLayer.Services.Admin;
 
@@ -271,6 +272,108 @@ public sealed class AdminCatalogService : IAdminCatalogService
             new ClassResourceRemovedEvent(classResourceId, classId, topicId, disciplineId, DateTime.UtcNow), ct);
 
         _logger.LogInformation("Removed class resource {ResourceId}", classResourceId);
+    }
+
+    public async Task<IReadOnlyList<TopicDto>> GetTopicsByDisciplineAsync(int disciplineId, CancellationToken ct = default)
+    {
+        var topics = await _uow.Topics.ListAsync(t => t.DisciplineId == disciplineId, ct);
+        return topics
+            .OrderBy(t => t.OrderNumber)
+            .Select(t => new TopicDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                OrderNumber = t.OrderNumber
+            })
+            .ToList();
+    }
+
+    public async Task<TopicDto?> GetTopicByIdAsync(int topicId, CancellationToken ct = default)
+    {
+        var topic = await _uow.Topics.GetByIdAsync(topicId, ct);
+        if (topic == null) return null;
+
+        return new TopicDto
+        {
+            Id = topic.Id,
+            Name = topic.Name,
+            OrderNumber = topic.OrderNumber
+        };
+    }
+
+    public async Task<IReadOnlyList<ClassDto>> GetClassesByDisciplineAsync(int disciplineId, CancellationToken ct = default)
+    {
+        var classes = await _uow.ClassSessions.ListAsync(c => c.DisciplineId == disciplineId, ct);
+        return classes
+            .Select(c => new ClassDto
+            {
+                Id = c.Id,
+                TopicId = c.TopicId,
+                Name = c.Name,
+                ClassType = c.ClassType.Value,
+                MaxMark = c.MaxMark
+            })
+            .ToList();
+    }
+
+    public async Task<ClassDto?> GetClassByIdAsync(int classId, CancellationToken ct = default)
+    {
+        var classEntity = await _uow.ClassSessions.GetByIdAsync(classId, ct);
+        if (classEntity == null) return null;
+
+        return new ClassDto
+        {
+            Id = classEntity.Id,
+            TopicId = classEntity.TopicId,
+            Name = classEntity.Name,
+            ClassType = classEntity.ClassType.Value,
+            MaxMark = classEntity.MaxMark
+        };
+    }
+
+    public async Task<IReadOnlyList<ClassResourceDto>> GetResourcesByDisciplineAsync(int disciplineId, CancellationToken ct = default)
+    {
+        // Get all topics and classes for this discipline
+        var topics = await _uow.Topics.ListAsync(t => t.DisciplineId == disciplineId, ct);
+        var topicIds = topics.Select(t => t.Id).ToList();
+        var classes = await _uow.ClassSessions.ListAsync(c => c.DisciplineId == disciplineId, ct);
+        var classIds = classes.Select(c => c.Id).ToList();
+
+        // Get resources attached to these topics or classes
+        var allResources = await _uow.ClassResources.ListAsync(ct);
+        var resources = allResources
+            .Where(r => (r.ClassId.HasValue && classIds.Contains(r.ClassId.Value)) ||
+                       (r.TopicId.HasValue && topicIds.Contains(r.TopicId.Value)))
+            .Select(r => new ClassResourceDto
+            {
+                Id = r.Id,
+                ClassId = r.ClassId,
+                TopicId = r.TopicId,
+                ResourceType = r.ResourceType.Value,
+                DisplayName = r.DisplayName,
+                FilePath = r.FilePath,
+                Url = r.Url
+            })
+            .ToList();
+
+        return resources;
+    }
+
+    public async Task<ClassResourceDto?> GetResourceByIdAsync(int resourceId, CancellationToken ct = default)
+    {
+        var resource = await _uow.ClassResources.GetByIdAsync(resourceId, ct);
+        if (resource == null) return null;
+
+        return new ClassResourceDto
+        {
+            Id = resource.Id,
+            ClassId = resource.ClassId,
+            TopicId = resource.TopicId,
+            ResourceType = resource.ResourceType.Value,
+            DisplayName = resource.DisplayName,
+            FilePath = resource.FilePath,
+            Url = resource.Url
+        };
     }
 }
 

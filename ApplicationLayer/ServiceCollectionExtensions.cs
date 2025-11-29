@@ -45,6 +45,10 @@ namespace ApplicationLayer
 			
 			// Export services
 			services.AddScoped<InfrastructureLayer.Services.Interfaces.ICsvExportService, InfrastructureLayer.Services.Implementation.CsvExportService>();
+			services.AddScoped<InfrastructureLayer.Services.Interfaces.IXlsExportService, InfrastructureLayer.Services.Implementation.XlsExportService>();
+
+			// Identity query service
+			services.AddScoped<ApplicationLayer.Interfaces.IIdentityQueryService, InfrastructureLayer.Services.Implementation.IdentityQueryService>();
 
 			// Domain services
 			services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
@@ -59,6 +63,28 @@ namespace ApplicationLayer
 			services.AddScoped<ITeacherOrganizationService, TeacherOrganizationService>();
 			services.AddScoped<ITeacherRosterService, TeacherRosterService>();
 			services.AddScoped<IUniversityOrganizationService, UniversityOrganizationService>();
+			services.AddScoped<DomainLayer.Interfaces.Services.IAdminDirectoryService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.AdminDirectoryService(
+					uow.Students,
+					uow.Teachers,
+					uow.TeacherDisciplineRoles,
+					uow.Disciplines,
+					uow.UniversityOrganizations);
+			});
+			services.AddScoped<DomainLayer.Interfaces.Services.IAdminSubmissionService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.AdminSubmissionService(
+					uow.StudentSubmissions,
+					uow.Students,
+					uow.StudentClassMarks,
+					uow.ClassSessions,
+					uow.Topics,
+					uow.Disciplines,
+					uow.StudentSubmissionAttachments);
+			});
 
             // Application services (Student)
             services.AddScoped<IStudentDashboardAppService, StudentDashboardAppService>();

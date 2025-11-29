@@ -1,0 +1,447 @@
+@page "/admin/disciplines/{DisciplineId:int}"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Services.Public
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+@using DomainLayer.Entities
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(discipline?.Name ?? "Дисципліна") - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-discipline-detail-page">
+    <div class="page-header">
+        <div class="header-content">
+            <div>
+                <h1>@(discipline?.Name ?? "Дисципліна")</h1>
+                <p class="discipline-meta">Тип контролю: @GetControlTypeLabel(discipline?.ControlType ?? string.Empty)</p>
+            </div>
+            <a href="/admin/disciplines" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Назад до списку
+            </a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (discipline != null)
+    {
+        <div class="discipline-content">
+            <!-- Topics Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Теми</h2>
+                    <button class="btn btn-primary btn-sm" @onclick="ShowCreateTopicForm">
+                        <i class="fas fa-plus"></i> Додати тему
+                    </button>
+                </div>
+                <TopicManager DisciplineId="@DisciplineId" 
+                             Topics="@GetTopicItems()" 
+                             OnRefresh="LoadDisciplineData"
+                             OnEdit="HandleEditTopic" />
+            </div>
+
+            <!-- Classes Section (grouped by topic) -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Заняття</h2>
+                    <button class="btn btn-primary btn-sm" @onclick="ShowCreateClassForm">
+                        <i class="fas fa-plus"></i> Додати заняття
+                    </button>
+                </div>
+                <ClassManager DisciplineId="@DisciplineId" 
+                             Topics="@GetClassManagerTopics()" 
+                             Classes="@GetClassManagerClasses()" 
+                             OnRefresh="LoadDisciplineData"
+                             OnEdit="HandleEditClass" />
+            </div>
+
+            <!-- Resources Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Ресурси</h2>
+                </div>
+                <div class="resource-manager-header">
+                    <button class="btn btn-primary btn-sm" @onclick="ShowCreateResourceForm">
+                        <i class="fas fa-plus"></i> Прикріпити ресурс
+                    </button>
+                </div>
+                <ClassResourceManager DisciplineId="@DisciplineId" 
+                                     Topics="@GetResourceManagerTopics()" 
+                                     Classes="@GetResourceManagerClasses()" 
+                                     Resources="@GetResourceItems()" 
+                                     OnRefresh="LoadDisciplineData"
+                                     OnEdit="HandleEditResource" />
+            </div>
+        </div>
+    }
+
+    @if (showTopicForm)
+    {
+        <TopicForm TopicId="@editingTopicId" 
+                  DisciplineId="@DisciplineId" 
+                  OnSave="HandleSaveTopic" 
+                  OnCancel="HandleCancelForm" />
+    }
+
+    @if (showClassForm)
+    {
+        <ClassForm ClassId="@editingClassId" 
+                  DisciplineId="@DisciplineId" 
+                  Topics="@GetTopicOptions()" 
+                  OnSave="HandleSaveClass" 
+                  OnCancel="HandleCancelForm" />
+    }
+
+    @if (showResourceForm)
+    {
+        <ClassResourceForm ResourceId="@editingResourceId" 
+                          DisciplineId="@DisciplineId" 
+                          Topics="@GetResourceTopicOptions()" 
+                          Classes="@GetResourceClassOptions()" 
+                          OnSave="HandleSaveResource" 
+                          OnCancel="HandleCancelForm" />
+    }
+</div>
+
+@code {
+    [Parameter] public short DisciplineId { get; set; }
+
+    [Inject] private IDisciplineCatalogAppService DisciplineService { get; set; } = null!;
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private DisciplineDetailDto? discipline;
+    private List<TopicDto> topics = new();
+    private List<ClassDto> classes = new();
+    private List<ResourceDto> resources = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showTopicForm = false;
+    private bool showClassForm = false;
+    private bool showResourceForm = false;
+    private int? editingTopicId;
+    private int? editingClassId;
+    private int? editingResourceId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplineData();
+    }
+
+    private async Task LoadDisciplineData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            discipline = await DisciplineService.GetDisciplineByIdAsync(DisciplineId);
+            if (discipline == null)
+            {
+                errorMessage = "Дисципліну не знайдено";
+                return;
+            }
+
+            // Load topics
+            var topicDtos = await AdminCatalogService.GetTopicsByDisciplineAsync(DisciplineId);
+            topics = topicDtos.Select(t => new TopicDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                OrderNumber = t.OrderNumber
+            }).ToList();
+
+            // Load classes
+            var classDtos = await AdminCatalogService.GetClassesByDisciplineAsync(DisciplineId);
+            classes = classDtos.Select(c => new ClassDto
+            {
+                Id = c.Id,
+                TopicId = c.TopicId,
+                Name = c.Name,
+                ClassType = c.ClassType,
+                MaxMark = c.MaxMark
+            }).ToList();
+
+            // Load resources
+            var resourceDtos = await AdminCatalogService.GetResourcesByDisciplineAsync(DisciplineId);
+            resources = resourceDtos.Select(r => new ResourceDto
+            {
+                Id = r.Id,
+                ClassId = r.ClassId,
+                TopicId = r.TopicId,
+                ResourceType = r.ResourceType,
+                DisplayName = r.DisplayName,
+                FilePath = r.FilePath,
+                Url = r.Url
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCreateTopicForm()
+    {
+        editingTopicId = null;
+        showTopicForm = true;
+    }
+
+    private void ShowCreateClassForm()
+    {
+        editingClassId = null;
+        showClassForm = true;
+    }
+
+    private void ShowCreateResourceForm()
+    {
+        editingResourceId = null;
+        showResourceForm = true;
+    }
+
+    private void HandleEditTopic(TopicManager.TopicItem topic)
+    {
+        editingTopicId = topic.Id;
+        showTopicForm = true;
+    }
+
+    private void HandleEditClass(ClassManager.ClassItem classItem)
+    {
+        editingClassId = classItem.Id;
+        showClassForm = true;
+    }
+
+    private void HandleEditResource(ClassResourceManager.ResourceItem resource)
+    {
+        editingResourceId = resource.Id;
+        showResourceForm = true;
+    }
+
+    private async Task HandleSaveTopic(CreateTopicCommand? createCommand, UpdateTopicCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                await AdminCatalogService.CreateTopicAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminCatalogService.UpdateTopicAsync(updateCommand);
+            }
+
+            showTopicForm = false;
+            editingTopicId = null;
+            await LoadDisciplineData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private async Task HandleSaveClass(CreateClassCommand? createCommand, UpdateClassCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                await AdminCatalogService.CreateClassAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminCatalogService.UpdateClassAsync(updateCommand);
+            }
+
+            showClassForm = false;
+            editingClassId = null;
+            await LoadDisciplineData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private async Task HandleSaveResource(AttachClassResourceCommand? createCommand, UpdateClassResourceCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                await AdminCatalogService.AttachClassResourceAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminCatalogService.UpdateClassResourceAsync(updateCommand);
+            }
+
+            showResourceForm = false;
+            editingResourceId = null;
+            await LoadDisciplineData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showTopicForm = false;
+        showClassForm = false;
+        showResourceForm = false;
+        editingTopicId = null;
+        editingClassId = null;
+        editingResourceId = null;
+    }
+
+    private string GetControlTypeLabel(string controlType)
+    {
+        return controlType switch
+        {
+            "залік" => "Залік",
+            "діф. залік" => "Диференційований залік",
+            "екзамен" => "Екзамен",
+            _ => controlType
+        };
+    }
+
+    private IReadOnlyList<TopicManager.TopicItem> GetTopicItems()
+    {
+        return topics.Select(t => new TopicManager.TopicItem
+        {
+            Id = t.Id,
+            Name = t.Name,
+            OrderNumber = t.OrderNumber
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassManager.TopicItem> GetClassManagerTopics()
+    {
+        return topics.Select(t => new ClassManager.TopicItem
+        {
+            Id = t.Id,
+            Name = t.Name,
+            OrderNumber = t.OrderNumber
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassManager.ClassItem> GetClassManagerClasses()
+    {
+        return classes.Select(c => new ClassManager.ClassItem
+        {
+            Id = c.Id,
+            TopicId = c.TopicId,
+            Name = c.Name,
+            ClassType = c.ClassType,
+            MaxMark = c.MaxMark
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassResourceManager.TopicItem> GetResourceManagerTopics()
+    {
+        return topics.Select(t => new ClassResourceManager.TopicItem
+        {
+            Id = t.Id,
+            Name = t.Name,
+            OrderNumber = t.OrderNumber
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassResourceManager.ClassItem> GetResourceManagerClasses()
+    {
+        return classes.Select(c => new ClassResourceManager.ClassItem
+        {
+            Id = c.Id,
+            Name = c.Name
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassResourceManager.ResourceItem> GetResourceItems()
+    {
+        return resources.Select(r => new ClassResourceManager.ResourceItem
+        {
+            Id = r.Id,
+            ClassId = r.ClassId,
+            TopicId = r.TopicId,
+            ResourceType = r.ResourceType,
+            DisplayName = r.DisplayName,
+            FilePath = r.FilePath,
+            Url = r.Url
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassForm.TopicOption> GetTopicOptions()
+    {
+        return topics.Select(t => new ClassForm.TopicOption
+        {
+            Id = t.Id,
+            Name = t.Name,
+            OrderNumber = t.OrderNumber
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassResourceForm.TopicOption> GetResourceTopicOptions()
+    {
+        return topics.Select(t => new ClassResourceForm.TopicOption
+        {
+            Id = t.Id,
+            Name = t.Name,
+            OrderNumber = t.OrderNumber
+        }).ToList();
+    }
+
+    private IReadOnlyList<ClassResourceForm.ClassOption> GetResourceClassOptions()
+    {
+        return classes.Select(c => new ClassResourceForm.ClassOption
+        {
+            Id = c.Id,
+            Name = c.Name
+        }).ToList();
+    }
+
+    private class TopicDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public byte OrderNumber { get; set; }
+    }
+
+    private class ClassDto
+    {
+        public int Id { get; set; }
+        public int TopicId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string ClassType { get; set; } = string.Empty;
+        public byte MaxMark { get; set; }
+    }
+
+    private class ResourceDto
+    {
+        public int Id { get; set; }
+        public int? ClassId { get; set; }
+        public int? TopicId { get; set; }
+        public string ResourceType { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string? FilePath { get; set; }
+        public string? Url { get; set; }
+    }
+}
+

@@ -61,6 +61,22 @@
     margin-top: 0.25rem;
 }
 
+.alert {
+    padding: 1rem;
+    border-radius: var(--radius-sm, 4px);
+    margin-bottom: 1rem;
+}
+
+.alert-danger {
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+    color: #721c24;
+}
+
+.alert-danger i {
+    margin-right: 0.5rem;
+}
+
 .modal-overlay {
     position: fixed;
     top: 0;
@@ -75,10 +91,20 @@
 }
 
 .modal-content {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
+    background: #ffffff;
+    border-radius: var(--radius-md, 8px);
     padding: 0;
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    opacity: 1;
+    position: relative;
+    z-index: 1001;
+}
+
+@media (prefers-color-scheme: dark) {
+    .modal-content {
+        background: #1e1e1e;
+        color: #ffffff;
+    }
 }
 
 .modal-header {

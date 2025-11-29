@@ -51,15 +51,6 @@
                         }
                     </button>
                 </th>
-                <th>
-                    <button class="sort-header" @onclick="@(() => HandleSortClick("AverageScore"))">
-                        Середній бал
-                        @if (SortColumn == "AverageScore")
-                        {
-                            <i class="fas fa-sort-@(SortDirection == "asc" ? "up" : "down")"></i>
-                        }
-                    </button>
-                </th>
             </tr>
         </thead>
         <tbody>
@@ -73,7 +64,6 @@
                     <td>@(rating.FacultyName ?? "-")</td>
                     <td>@rating.MarkHundred</td>
                     <td>@rating.MarkNational</td>
-                    <td>@(rating.AverageScore?.ToString("F2") ?? "-")</td>
                 </tr>
             }
         </tbody>
@@ -111,9 +101,6 @@
             "MarkNational" => SortDirection == "asc"
                 ? Ratings.OrderBy(r => r.MarkNational).ToList()
                 : Ratings.OrderByDescending(r => r.MarkNational).ToList(),
-            "AverageScore" => SortDirection == "asc"
-                ? Ratings.OrderBy(r => r.AverageScore ?? 0).ToList()
-                : Ratings.OrderByDescending(r => r.AverageScore ?? 0).ToList(),
             _ => Ratings.ToList()
         };
 

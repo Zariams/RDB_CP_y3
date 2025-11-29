@@ -1,0 +1,306 @@
+@page "/admin/disciplines"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Services.Public
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління дисциплінами - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-disciplines-page">
+    <div class="page-header">
+        <h1>Управління дисциплінами</h1>
+        <p class="page-description">Керування каталогом дисциплін</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        <div class="disciplines-content">
+            <div class="disciplines-header">
+                <div class="search-section">
+                    <input type="text" class="form-control search-input" 
+                           placeholder="Пошук дисциплін..." 
+                           value="@searchTerm" 
+                           @oninput="HandleSearchInput" 
+                           @onkeypress="HandleSearchKeyPress" />
+                    <button class="btn btn-primary" @onclick="SearchDisciplines">
+                        <i class="fas fa-search"></i> Пошук
+                    </button>
+                </div>
+                <button class="btn btn-primary" @onclick="@(() => ShowCreateForm())">
+                    <i class="fas fa-plus"></i> Додати дисципліну
+                </button>
+            </div>
+
+            <div class="disciplines-list">
+                @if (disciplinesResult != null && disciplinesResult.Items.Count > 0)
+                {
+                    <table class="disciplines-table">
+                        <thead>
+                            <tr>
+                                <th>Назва</th>
+                                <th>Тип контролю</th>
+                                <th>Дії</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var discipline in disciplinesResult.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <a href="/admin/disciplines/@discipline.Id" class="discipline-link">
+                                            @discipline.Name
+                                        </a>
+                                    </td>
+                                    <td>@GetControlTypeLabel(discipline.ControlType)</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn-icon btn-edit" @onclick="() => HandleEdit(discipline)" title="Редагувати">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button class="btn-icon btn-delete" @onclick="() => HandleDelete(discipline)" title="Видалити">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    @if (disciplinesResult.TotalCount > pageSize)
+                    {
+                        <div class="pagination">
+                            <button class="btn btn-secondary" @onclick="PreviousPage" disabled="@(currentPage <= 1)">
+                                <i class="fas fa-chevron-left"></i> Попередня
+                            </button>
+                            <span class="page-info">Сторінка @currentPage з @totalPages</span>
+                            <button class="btn btn-secondary" @onclick="NextPage" disabled="@(currentPage >= totalPages)">
+                                Наступна <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="empty-message">Немає дисциплін</p>
+                }
+            </div>
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <DisciplineForm DisciplineId="@editingDisciplineId" 
+                       OnSave="HandleSaveDiscipline" 
+                       OnCancel="HandleCancelForm" />
+    }
+
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="HandleCancelDelete">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>Підтвердження видалення</h3>
+                </div>
+                <div class="modal-body">
+                    <p>Ви впевнені, що хочете видалити цю дисципліну?</p>
+                    <p class="warning-text">Це також видалить всі теми, заняття та ресурси.</p>
+                    <p><strong>@deletingDisciplineName</strong></p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Видалити</button>
+                    <button class="btn btn-secondary" @onclick="HandleCancelDelete">Скасувати</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IDisciplineCatalogAppService DisciplineCatalogService { get; set; } = null!;
+    [Inject] private IAdminCatalogService AdminCatalogService { get; set; } = null!;
+
+    private PagedResultDto<DisciplineListItemDto>? disciplinesResult;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalPages = 1;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showForm = false;
+    private bool showDeleteConfirm = false;
+    private short? editingDisciplineId;
+    private short? deletingDisciplineId;
+    private string deletingDisciplineName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDisciplines();
+    }
+
+    private async Task LoadDisciplines()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            disciplinesResult = await DisciplineCatalogService.SearchDisciplinesAsync(
+                string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm, 
+                currentPage, 
+                pageSize);
+            totalPages = (int)Math.Ceiling((double)disciplinesResult.TotalCount / pageSize);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void HandleSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void HandleSearchKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            SearchDisciplines();
+        }
+    }
+
+    private async Task SearchDisciplines()
+    {
+        currentPage = 1;
+        await LoadDisciplines();
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadDisciplines();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadDisciplines();
+        }
+    }
+
+    private void ShowCreateForm()
+    {
+        editingDisciplineId = null;
+        showForm = true;
+    }
+
+    private void HandleEdit(DisciplineListItemDto discipline)
+    {
+        editingDisciplineId = discipline.Id;
+        showForm = true;
+    }
+
+    private void HandleDelete(DisciplineListItemDto discipline)
+    {
+        deletingDisciplineId = discipline.Id;
+        deletingDisciplineName = discipline.Name;
+        showDeleteConfirm = true;
+    }
+
+    private async Task HandleSaveDiscipline(CreateDisciplineCommand? createCommand, UpdateDisciplineCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                await AdminCatalogService.CreateDisciplineAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                await AdminCatalogService.UpdateDisciplineAsync(updateCommand);
+            }
+
+            showForm = false;
+            editingDisciplineId = null;
+            await LoadDisciplines();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showForm = false;
+        editingDisciplineId = null;
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteConfirm = false;
+        deletingDisciplineId = null;
+        deletingDisciplineName = string.Empty;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deletingDisciplineId.HasValue)
+        {
+            try
+            {
+                await AdminCatalogService.DeleteDisciplineAsync(deletingDisciplineId.Value);
+                showDeleteConfirm = false;
+                deletingDisciplineId = null;
+                deletingDisciplineName = string.Empty;
+                await LoadDisciplines();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Помилка видалення: {ex.Message}";
+                showDeleteConfirm = false;
+            }
+        }
+    }
+
+    private string GetControlTypeLabel(string controlType)
+    {
+        return controlType switch
+        {
+            "залік" => "Залік",
+            "діф. залік" => "Диференційований залік",
+            "екзамен" => "Екзамен",
+            _ => controlType
+        };
+    }
+}
+
+
+
+

@@ -58,6 +58,14 @@ public class RoleConnectionStringProvider : IRoleConnectionStringProvider
             throw new InvalidOperationException($"Connection string '{keyName}' is not configured.");
         }
 
+        // Add AllowZeroDateTime=True to handle MySQL zero datetime values
+        if (!connectionString.Contains("AllowZeroDateTime", StringComparison.OrdinalIgnoreCase) &&
+            !connectionString.Contains("ConvertZeroDateTime", StringComparison.OrdinalIgnoreCase))
+        {
+            var separator = connectionString.Contains(';') ? ";" : "";
+            return $"{connectionString}{separator}AllowZeroDateTime=True;ConvertZeroDateTime=True";
+        }
+
         return connectionString;
     }
 }

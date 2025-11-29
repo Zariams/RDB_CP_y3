@@ -12,5 +12,12 @@ public interface IAdminDirectoryService
     Task<int> CreateTeacherAsync(CreateTeacherCommand command, CancellationToken ct = default);
     Task UpdateTeacherAsync(UpdateTeacherCommand command, CancellationToken ct = default);
     Task RemoveTeacherAsync(int teacherId, CancellationToken ct = default);
+
+    // Read operations
+    Task<PagedResult<StudentDto>> GetStudentsAsync(StudentQuery? query, CancellationToken ct = default);
+    Task<StudentDetailDto?> GetStudentByIdAsync(int studentId, CancellationToken ct = default);
+    Task<PagedResult<TeacherDto>> GetTeachersAsync(TeacherQuery? query, CancellationToken ct = default);
+    Task<TeacherDetailDto?> GetTeacherByIdAsync(int teacherId, CancellationToken ct = default);
+    Task<IReadOnlyList<TeacherDisciplineRoleDto>> GetTeacherDisciplineRolesAsync(int teacherId, CancellationToken ct = default);
 }
 

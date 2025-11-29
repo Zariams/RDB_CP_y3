@@ -31,19 +31,18 @@ public class StudentDisciplineMarkConfiguration : IEntityTypeConfiguration<Stude
         builder.Property(sdm => sdm.EvaluationDate)
             .HasColumnType("date");
 
-        var encryptionKey = builder.Metadata.Model.FindAnnotation("EncryptionKey")?.Value as string;
-
-        var studentInitials = builder.Property(sdm => sdm.StudentInitials)
-            .HasColumnType("varbinary(200)");
-
-        if (!string.IsNullOrWhiteSpace(encryptionKey))
-        {
-            var optionalConverter = new ValueConverter<string?, byte[]?>(
-                value => MySqlAesEncryption.EncryptOptional(value, encryptionKey),
-                value => MySqlAesEncryption.DecryptOptional(value, encryptionKey));
-
-            studentInitials.HasConversion(optionalConverter);
-        }
+        // NOTE: No ValueConverter for StudentInitials (like Student properties)
+        // This allows raw SQL queries (which return decrypted strings from AES_DECRYPT) 
+        // to map directly to string properties without type conversion issues.
+        //
+        // For writes, encryption must be handled via:
+        // 1. Raw SQL with AES_ENCRYPT (preferred)
+        // 2. Repository overrides that encrypt before saving
+        // 3. Stored procedures that handle encryption
+        //
+        // EF Core will infer the column type from the database schema.
+        // Raw SQL queries return decrypted strings which map directly to string properties.
+        builder.Property(sdm => sdm.StudentInitials);
 
         builder.Property(sdm => sdm.IsBestTry)
             .HasColumnType("bit");

@@ -1,0 +1,199 @@
+@page "/admin/submissions"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Управління поданнями - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-submissions-page">
+    <div class="page-header">
+        <h1>Управління поданнями</h1>
+        <p class="page-description">Перегляд та керування поданнями студентів</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (selectedSubmission != null)
+    {
+        <SubmissionDetail Submission="@selectedSubmission" 
+                          OnBack="@HandleBackToList" 
+                          OnEdit="@(() => HandleEditSubmission(selectedSubmission.Id))" 
+                          OnDelete="@(() => HandleDeleteSubmission(selectedSubmission.Id))" />
+    }
+    else
+    {
+        <div class="submissions-content">
+            <SubmissionsList Submissions="@submissionsResult" 
+                           OnView="@((id) => HandleViewSubmission(id))" 
+                           OnEdit="@((id) => HandleEditSubmission(id))" 
+                           OnDelete="@((id) => HandleDeleteSubmission(id))" 
+                           OnFilter="@HandleFilter" />
+        </div>
+    }
+
+    <!-- Update Form -->
+    @if (showUpdateForm && selectedSubmission != null)
+    {
+        <UpdateSubmissionForm Submission="@selectedSubmission" 
+                             OnSave="HandleSaveUpdate" 
+                             OnCancel="HandleCancelUpdate" />
+    }
+
+    <!-- Delete Form -->
+    @if (showDeleteForm && deletingSubmissionId.HasValue)
+    {
+        <DeleteSubmissionForm SubmissionId="@deletingSubmissionId.Value" 
+                            OnDelete="@((id, reason) => HandleConfirmDelete(id, reason))" 
+                            OnCancel="HandleCancelDelete" />
+    }
+</div>
+
+@code {
+    [Inject] private IAdminSubmissionService SubmissionService { get; set; } = null!;
+
+    private bool isLoading = true;
+    private string? errorMessage;
+    private ApplicationLayer.DTOs.Admin.PagedResult<SubmissionDto>? submissionsResult;
+    private SubmissionDetailDto? selectedSubmission;
+    private bool showUpdateForm = false;
+    private bool showDeleteForm = false;
+    private int? deletingSubmissionId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSubmissions();
+    }
+
+    private async Task LoadSubmissions(SubmissionQuery? query = null)
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            submissionsResult = await SubmissionService.GetSubmissionsAsync(query);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleViewSubmission(int submissionId)
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            selectedSubmission = await SubmissionService.GetSubmissionByIdAsync(submissionId);
+            if (selectedSubmission == null)
+            {
+                errorMessage = "Подання не знайдено";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void HandleEditSubmission(int submissionId)
+    {
+        if (selectedSubmission != null && selectedSubmission.Id == submissionId)
+        {
+            showUpdateForm = true;
+        }
+        else
+        {
+            HandleViewSubmission(submissionId).ContinueWith(_ =>
+            {
+                if (selectedSubmission != null)
+                {
+                    showUpdateForm = true;
+                    StateHasChanged();
+                }
+            });
+        }
+    }
+
+    private void HandleDeleteSubmission(int submissionId)
+    {
+        deletingSubmissionId = submissionId;
+        showDeleteForm = true;
+    }
+
+    private async Task HandleSaveUpdate(UpdateSubmissionMetadataCommand command)
+    {
+        try
+        {
+            await SubmissionService.UpdateSubmissionMetadataAsync(command);
+            showUpdateForm = false;
+            if (selectedSubmission != null)
+            {
+                selectedSubmission = await SubmissionService.GetSubmissionByIdAsync(selectedSubmission.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelUpdate()
+    {
+        showUpdateForm = false;
+    }
+
+    private async Task HandleConfirmDelete(int submissionId, string reason)
+    {
+        try
+        {
+            await SubmissionService.RemoveSubmissionAsync(submissionId, reason);
+            showDeleteForm = false;
+            deletingSubmissionId = null;
+            selectedSubmission = null;
+            await LoadSubmissions();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка видалення: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelDelete()
+    {
+        showDeleteForm = false;
+        deletingSubmissionId = null;
+    }
+
+    private void HandleBackToList()
+    {
+        selectedSubmission = null;
+    }
+
+    private async Task HandleFilter(SubmissionQuery query)
+    {
+        await LoadSubmissions(query);
+    }
+}
+

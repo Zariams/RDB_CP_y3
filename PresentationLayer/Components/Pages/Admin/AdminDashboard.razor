@@ -1,0 +1,125 @@
+@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Панель адміністратора - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-dashboard">
+    <div class="dashboard-header">
+        <h1>Панель адміністратора</h1>
+        <p class="dashboard-description">Управління системою навчального процесу</p>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-sitemap"></i>
+            </div>
+            <div class="card-content">
+                <h3>Управління організацією</h3>
+                <p>Керування структурою університету: факультети, кафедри, спеціальності, групи</p>
+                <a href="/admin/organization" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-project-diagram"></i>
+            </div>
+            <div class="card-content">
+                <h3>Навчальні плани</h3>
+                <p>Управління навчальними планами та структурою навчального процесу</p>
+                <a href="/admin/curriculum" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-list-ul"></i>
+            </div>
+            <div class="card-content">
+                <h3>Дисципліни</h3>
+                <p>Керування каталогом дисциплін, тем, занять та ресурсів</p>
+                <a href="/admin/disciplines" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-chalkboard-teacher"></i>
+            </div>
+            <div class="card-content">
+                <h3>Викладачі</h3>
+                <p>Управління викладачами, їх ролями та прив'язкою до дисциплін</p>
+                <a href="/admin/teachers" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="card-content">
+                <h3>Студенти</h3>
+                <p>Управління студентами, групами, переводами та відрахуваннями</p>
+                <a href="/admin/students" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-star"></i>
+            </div>
+            <div class="card-content">
+                <h3>Оцінки</h3>
+                <p>Перегляд та редагування оцінок студентів, історія змін</p>
+                <a href="/admin/marks" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-file-upload"></i>
+            </div>
+            <div class="card-content">
+                <h3>Подання</h3>
+                <p>Управління поданнями студентів, перегляд та видалення</p>
+                <a href="/admin/submissions" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="card-icon">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div class="card-content">
+                <h3>Рейтинги та звіти</h3>
+                <p>Генерація рейтингових списків та експорт даних</p>
+                <a href="/admin/reports/ratings" class="btn btn-primary">
+                    Відкрити <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+}
+
+
+
+

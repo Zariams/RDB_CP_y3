@@ -1,0 +1,160 @@
+@page "/admin/teachers/{TeacherId:int}"
+@using Microsoft.AspNetCore.Authorization
+@using ApplicationLayer.Services.Admin
+@using ApplicationLayer.Services.Public
+@using ApplicationLayer.Interfaces.Admin
+@using ApplicationLayer.DTOs.Admin
+@using ApplicationLayer.DTOs.Public
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(teacher?.LastName ?? "Викладач") - Система управління навчальним процесом</PageTitle>
+
+<div class="admin-teacher-detail-page">
+    <div class="page-header">
+        <div class="header-content">
+            <div>
+                <h1>@(teacher != null ? $"{teacher.LastName} {teacher.FirstName} {teacher.MiddleName}" : "Викладач")</h1>
+                <p class="teacher-meta">Email: @(teacher?.Email ?? "") | Телефон: @(teacher?.Phone ?? "")</p>
+            </div>
+            <a href="/admin/teachers" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Назад до списку
+            </a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner"></div>
+            <p>Завантаження...</p>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-container">
+            <i class="fas fa-exclamation-triangle"></i>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (teacher != null)
+    {
+        <div class="teacher-content">
+            <!-- Identity Management Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Управління користувачем</h2>
+                </div>
+                <IdentityManagementSection TeacherId="@TeacherId" 
+                                         LinkedUserId="@teacher.LinkedUserId" 
+                                         OnRefresh="LoadTeacherData" />
+            </div>
+
+            <!-- Discipline Roles Section -->
+            <div class="section">
+                <div class="section-header">
+                    <h2>Призначення до дисциплін</h2>
+                    <button class="btn btn-primary btn-sm" @onclick="ShowAssignDisciplineForm">
+                        <i class="fas fa-plus"></i> Призначити до дисципліни
+                    </button>
+                </div>
+                <DisciplineRolesSection TeacherId="@TeacherId" 
+                                       DisciplineRoles="@teacher.DisciplineRoles" 
+                                       OnRefresh="LoadTeacherData"
+                                       OnEdit="HandleEditDisciplineRole" />
+            </div>
+        </div>
+    }
+
+    @if (showAssignDisciplineForm)
+    {
+        <DisciplineRoleForm TeacherId="@TeacherId" 
+                           EditingRole="@editingDisciplineRole"
+                           OnSave="HandleSaveDisciplineRole" 
+                           OnCancel="HandleCancelForm" />
+    }
+</div>
+
+@code {
+    [Parameter] public int TeacherId { get; set; }
+
+    [Inject] private IAdminDirectoryService AdminDirectoryService { get; set; } = null!;
+
+    private TeacherDetailDto? teacher;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showAssignDisciplineForm = false;
+    private TeacherDisciplineRoleDto? editingDisciplineRole;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTeacherData();
+    }
+
+    private async Task LoadTeacherData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            teacher = await AdminDirectoryService.GetTeacherByIdAsync(TeacherId);
+            if (teacher == null)
+            {
+                errorMessage = "Викладача не знайдено";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка завантаження: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAssignDisciplineForm()
+    {
+        editingDisciplineRole = null;
+        showAssignDisciplineForm = true;
+    }
+
+    private void HandleEditDisciplineRole(TeacherDisciplineRoleDto role)
+    {
+        editingDisciplineRole = role;
+        showAssignDisciplineForm = true;
+    }
+
+    private async Task HandleSaveDisciplineRole(AssignTeacherToDisciplineCommand? createCommand, UpdateTeacherDisciplineRoleCommand? updateCommand)
+    {
+        try
+        {
+            if (createCommand != null)
+            {
+                var service = ServiceProvider.GetRequiredService<IAdminTeacherDisciplineRoleService>();
+                await service.AssignTeacherToDisciplineAsync(createCommand);
+            }
+            else if (updateCommand != null)
+            {
+                var service = ServiceProvider.GetRequiredService<IAdminTeacherDisciplineRoleService>();
+                await service.UpdateTeacherDisciplineRoleAsync(updateCommand);
+            }
+
+            showAssignDisciplineForm = false;
+            editingDisciplineRole = null;
+            await LoadTeacherData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка збереження: {ex.Message}";
+        }
+    }
+
+    private void HandleCancelForm()
+    {
+        showAssignDisciplineForm = false;
+        editingDisciplineRole = null;
+    }
+
+    [Inject] private IServiceProvider ServiceProvider { get; set; } = null!;
+}
+
