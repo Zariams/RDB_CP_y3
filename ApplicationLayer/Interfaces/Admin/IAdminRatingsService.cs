@@ -1,5 +1,5 @@
 using ApplicationLayer.DTOs.Admin;
-using InfrastructureLayer.Services.Interfaces;
+using ApplicationLayer.Interfaces.Infrastructure;
 
 namespace ApplicationLayer.Interfaces.Admin;
 

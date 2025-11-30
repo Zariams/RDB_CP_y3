@@ -3,7 +3,7 @@ using ApplicationLayer.Interfaces;
 using InfrastructureLayer.Persistence.DbContexts;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfrastructureLayer.Services.Implementation;
+namespace InfrastructureLayer.Services;
 
 public class IdentityQueryService : IIdentityQueryService
 {

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace InfrastructureLayer.Persistence.Identity;
+namespace ApplicationLayer.DTOs.Identity;
 
 public class ApplicationUser : IdentityUser
 {

@@ -1,11 +1,10 @@
 using System.Linq;
 using ApplicationLayer.DTOs.Admin;
+using ApplicationLayer.DTOs.Identity;
 using ApplicationLayer.Interfaces.Admin;
 using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Repositories;
-using InfrastructureLayer.Persistence.Identity;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ApplicationLayer.Services.Admin;

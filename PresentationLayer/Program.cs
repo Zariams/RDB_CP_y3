@@ -1,9 +1,6 @@
 
-using InfrastructureLayer.Persistence.DbContexts;
-using InfrastructureLayer.Persistence.Identity;
-using InfrastructureLayer.Services;
-using InfrastructureLayer.Services.Interfaces;
-using InfrastructureLayer.Settings;
+using ApplicationLayer.DTOs.Identity;
+using ApplicationLayer.Interfaces.Infrastructure;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -15,7 +12,6 @@ using Microsoft.AspNetCore.Authentication;
 using ApplicationLayer.Services.Authorization;
 using ApplicationLayer.Services.Authorization.Requirements;
 using ApplicationLayer.Services.Authorization.Handlers;
-using InfrastructureLayer.Security;
 using PresentationLayer.Components;
 using PresentationLayer.Components.Account;
 using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
@@ -24,7 +20,10 @@ using ApplicationLayer.Services.Public.Impl;
 using Microsoft.AspNetCore.Localization;
 using System.Globalization;
 using ApplicationLayer;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using InfrastructureLayer.Persistence.DbContexts;
+using InfrastructureLayer.Security;
+using InfrastructureLayer.Services;
+using InfrastructureLayer.Settings;
 
 namespace PresentationLayer
 {
@@ -150,7 +149,7 @@ namespace PresentationLayer
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanViewOwnSubmissionsHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanViewOwnRatingsHandler>();
             builder.Services.AddScoped<IAuthorizationHandler, ApplicationLayer.Services.Authorization.Handlers.Student.StudentCanAccessDisciplineHandler>();
-            builder.Services.AddScoped<IClaimsTransformation, TeacherStudentClaimsTransformer>();
+            builder.Services.AddScoped<IClaimsTransformation, InfrastructureLayer.Security.TeacherStudentClaimsTransformer>();
 
             builder.Services.AddHttpContextAccessor();
             builder.Services.Configure<DatabaseSettings>(builder.Configuration.GetSection(DatabaseSettings.SectionName));
@@ -225,8 +224,11 @@ namespace PresentationLayer
             // Register custom claims principal factory to include roles and StudentId/TeacherId
             builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, InfrastructureLayer.Security.ApplicationUserClaimsPrincipalFactory>();
 
-            // Register repositories and Unit of Work
-            builder.Services.AddApplicationPersistenceServices();
+            // Register repositories, Unit of Work, and Infrastructure services
+            builder.Services.AddInfrastructurePersistenceServices();
+            
+            // Register Application services
+            builder.Services.AddApplicationServices();
 
             // Guest application services (read-only)
             builder.Services.AddScoped<IOrganizationBrowseAppService, OrganizationBrowseAppService>();

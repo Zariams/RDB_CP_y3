@@ -1,4 +1,4 @@
-namespace InfrastructureLayer.Services.Interfaces;
+namespace ApplicationLayer.Interfaces.Infrastructure;
 
 /// <summary>
 /// Service for exporting data to CSV format.

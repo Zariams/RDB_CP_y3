@@ -1,8 +1,10 @@
 @page "/student"
+@using System.Collections.Generic
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using ApplicationLayer.Services.Student
 @using ApplicationLayer.DTOs.Student
+@using DomainLayer.Interfaces.Services
 @attribute [Authorize(Roles = "Student")]
 
 <PageTitle>Панель студента - Система управління навчальним процесом</PageTitle>
@@ -10,6 +12,28 @@
 <div class="student-dashboard">
     <div class="dashboard-header">
         <h1>Панель студента</h1>
+        @if (studentProfile != null)
+        {
+            <div class="student-info">
+                <div class="student-name">@GetFullName()</div>
+                <div class="student-details">
+                    @if (!string.IsNullOrEmpty(studentProfile.GroupName))
+                    {
+                        <span class="info-item">
+                            <i class="fas fa-users"></i>
+                            <span>Група: @studentProfile.GroupName</span>
+                        </span>
+                    }
+                    @if (!string.IsNullOrEmpty(studentProfile.SpecialityName))
+                    {
+                        <span class="info-item">
+                            <i class="fas fa-graduation-cap"></i>
+                            <span>Спеціальність: @studentProfile.SpecialityName</span>
+                        </span>
+                    }
+                </div>
+            </div>
+        }
     </div>
 
     @if (isLoading)
@@ -137,8 +161,10 @@
 @code {
     [Inject] private IStudentDashboardAppService DashboardService { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] private IStudentDirectoryService StudentDirectoryService { get; set; } = null!;
 
     private StudentDashboardDto? dashboardData;
+    private DomainLayer.ValueObjects.StudentDirectoryProfile? studentProfile;
     private bool isLoading = true;
     private string? errorMessage;
 
@@ -157,6 +183,8 @@
                 return;
             }
 
+            // Fetch student profile and dashboard data sequentially to avoid DbContext concurrency issues
+            studentProfile = await StudentDirectoryService.GetStudentProfileAsync(studentId, CancellationToken.None);
             dashboardData = await DashboardService.GetDashboardAsync(studentId, CancellationToken.None);
         }
         catch (Exception ex)
@@ -167,6 +195,22 @@
         {
             isLoading = false;
         }
+    }
+
+    private string GetFullName()
+    {
+        if (studentProfile == null)
+            return string.Empty;
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(studentProfile.LastName))
+            parts.Add(studentProfile.LastName);
+        if (!string.IsNullOrWhiteSpace(studentProfile.FirstName))
+            parts.Add(studentProfile.FirstName);
+        if (!string.IsNullOrWhiteSpace(studentProfile.MiddleName))
+            parts.Add(studentProfile.MiddleName);
+
+        return string.Join(" ", parts);
     }
 
     private string GetMarkClass(byte markHundred)

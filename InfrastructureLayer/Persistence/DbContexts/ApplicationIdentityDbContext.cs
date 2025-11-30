@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using InfrastructureLayer.Persistence.Identity;
+using ApplicationLayer.DTOs.Identity;
 using InfrastructureLayer.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;

@@ -1,10 +1,9 @@
 using ApplicationLayer.DTOs.Admin;
 using ApplicationLayer.Interfaces.Admin;
+using ApplicationLayer.Interfaces.Infrastructure;
 using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Services;
 using DomainLayer.ValueObjects;
-using InfrastructureLayer.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ApplicationLayer.Services.Admin;
@@ -14,20 +13,17 @@ public sealed class AdminRatingsService : IAdminRatingsService
     private readonly IUnitOfWork _uow;
     private readonly ICsvExportService _csvExportService;
     private readonly IXlsExportService _xlsExportService;
-    private readonly ICurriculumPlanningService _curriculumPlanningService;
     private readonly ILogger<AdminRatingsService> _logger;
 
     public AdminRatingsService(
         IUnitOfWork uow,
         ICsvExportService csvExportService,
         IXlsExportService xlsExportService,
-        ICurriculumPlanningService curriculumPlanningService,
         ILogger<AdminRatingsService> logger)
     {
         _uow = uow;
         _csvExportService = csvExportService;
         _xlsExportService = xlsExportService;
-        _curriculumPlanningService = curriculumPlanningService;
         _logger = logger;
     }
 

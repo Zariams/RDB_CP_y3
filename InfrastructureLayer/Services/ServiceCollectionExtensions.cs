@@ -1,11 +1,10 @@
 using ApplicationLayer.Interfaces;
+using ApplicationLayer.Interfaces.Infrastructure;
 using DomainLayer.Interfaces;
 using DomainLayer.Interfaces.Repositories;
 using InfrastructureLayer.Persistence.DbContexts;
 using InfrastructureLayer.Persistence.Repositories;
 using InfrastructureLayer.Persistence.UnitOfWork;
-using InfrastructureLayer.Services.Implementation;
-using InfrastructureLayer.Services.Interfaces;
 using InfrastructureLayer.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,24 +38,24 @@ namespace InfrastructureLayer.Services
 
 			// Storage
 			services.AddOptions<StorageSettings>();
-			services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+			services.AddSingleton<ApplicationLayer.Interfaces.Infrastructure.IFileStorageService, InfrastructureLayer.Services.LocalFileStorageService>();
 
 			// Export services
-			services.AddScoped<ICsvExportService, CsvExportService>();
-			services.AddScoped<IXlsExportService, XlsExportService>();
+			services.AddScoped<ApplicationLayer.Interfaces.Infrastructure.ICsvExportService, InfrastructureLayer.Services.CsvExportService>();
+			services.AddScoped<ApplicationLayer.Interfaces.Infrastructure.IXlsExportService, InfrastructureLayer.Services.XlsExportService>();
 
 			// Identity query service
 			services.AddScoped<IIdentityQueryService, IdentityQueryService>();
 
 			// Domain event dispatcher
-			services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
+			services.AddScoped<IDomainEventDispatcher, InfrastructureLayer.Services.DomainEventDispatcher>();
 
 			// Domain services constructed with UnitOfWork repositories to ensure shared DbContext and SaveChanges boundary
 			services.AddScoped<IDisciplineContentService>(sp =>
 			{
 				var uow = sp.GetRequiredService<IUnitOfWork>();
 				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
-				return new DisciplineContentService(
+				return new DomainLayer.Services.DisciplineContentService(
 					uow.Disciplines,
 					uow.Topics,
 					uow.ClassSessions,
@@ -69,7 +68,7 @@ namespace InfrastructureLayer.Services
 			{
 				var uow = sp.GetRequiredService<IUnitOfWork>();
 				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
-				return new StudentAssessmentService(
+				return new DomainLayer.Services.StudentAssessmentService(
 					uow.Students,
 					uow.ClassSessions,
 					uow.StudentClassMarks,
@@ -83,7 +82,7 @@ namespace InfrastructureLayer.Services
 			{
 				var uow = sp.GetRequiredService<IUnitOfWork>();
 				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
-				return new StudentSubmissionService(
+				return new DomainLayer.Services.StudentSubmissionService(
 					uow.Students,
 					uow.ClassSessions,
 					uow.StudentSubmissions,
@@ -95,7 +94,7 @@ namespace InfrastructureLayer.Services
 			{
 				var uow = sp.GetRequiredService<IUnitOfWork>();
 				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
-				return new TeacherDisciplineService(
+				return new DomainLayer.Services.TeacherDisciplineService(
 					uow.TeacherDisciplineRoles,
 					uow.Teachers,
 					uow.Disciplines,
@@ -109,7 +108,7 @@ namespace InfrastructureLayer.Services
 			{
 				var uow = sp.GetRequiredService<IUnitOfWork>();
 				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
-				return new TeacherOrganizationService(
+				return new DomainLayer.Services.TeacherOrganizationService(
 					uow.TeacherOccupations,
 					uow.Teachers,
 					uow.UniversityOrganizations,
@@ -136,6 +135,93 @@ namespace InfrastructureLayer.Services
 					uow.Topics,
 					uow.Disciplines,
 					uow.StudentSubmissionAttachments);
+			});
+			services.AddScoped<DomainLayer.Interfaces.Services.IMarkHistoryService>(sp =>
+			{
+				var dbContext = sp.GetRequiredService<ApplicationDbContext>();
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new MarkHistoryService(
+					dbContext,
+					uow.Students,
+					uow.ClassSessions,
+					uow.Disciplines,
+					uow.Teachers);
+			});
+			services.AddScoped<DomainLayer.Interfaces.Services.IAdminMarksQueryService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.AdminMarksQueryService(
+					uow.StudentClassMarks,
+					uow.StudentDisciplineMarks,
+					uow.Students,
+					uow.ClassSessions,
+					uow.Disciplines,
+					uow.Teachers,
+					uow.Topics);
+			});
+			services.AddScoped<ICurriculumPlanningService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
+				return new DomainLayer.Services.CurriculumPlanningService(
+					uow.CurriculumPlans,
+					uow.Disciplines,
+					uow.UniversityOrganizations,
+					dispatcher);
+			});
+			services.AddScoped<IStudentDirectoryService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				return new DomainLayer.Services.StudentDirectoryService(
+					uow.Students,
+					uow.UniversityOrganizations,
+					uow.CurriculumPlans);
+			});
+			services.AddScoped<IDisciplineCatalogService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
+				return new DomainLayer.Services.DisciplineCatalogService(
+					uow.Disciplines,
+					uow.CurriculumPlans,
+					uow.Students,
+					uow.Topics,
+					uow.ClassSessions,
+					uow.StudentDisciplineMarks,
+					uow.TeacherDisciplineRoles,
+					dispatcher);
+			});
+			services.AddScoped<IEnrollmentService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
+				return new EnrollmentService(
+					uow.Students,
+					uow.UniversityOrganizations,
+					dispatcher);
+			});
+			services.AddScoped<ITeacherRosterService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
+				return new DomainLayer.Services.TeacherRosterService(
+					uow.Teachers,
+					uow.TeacherDisciplineRoles,
+					uow.TeacherOccupations,
+					uow.StudentClassMarks,
+					uow.StudentDisciplineMarks,
+					dispatcher);
+			});
+			services.AddScoped<IUniversityOrganizationService>(sp =>
+			{
+				var uow = sp.GetRequiredService<IUnitOfWork>();
+				var dispatcher = sp.GetRequiredService<IDomainEventDispatcher>();
+				return new DomainLayer.Services.UniversityOrganizationService(
+					uow.UniversityOrganizations,
+					uow.Students,
+					uow.CurriculumPlans,
+					uow.TeacherOccupations,
+					dispatcher);
 			});
 
             return services;

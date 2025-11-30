@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 using DomainLayer.Interfaces.Services;
 using DomainLayer.Events;
 
-namespace InfrastructureLayer.Services.Implementation;
+namespace InfrastructureLayer.Services;
 
 public sealed class DomainEventDispatcher : IDomainEventDispatcher
 {

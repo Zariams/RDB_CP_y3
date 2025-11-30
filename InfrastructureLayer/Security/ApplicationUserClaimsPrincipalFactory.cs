@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using InfrastructureLayer.Persistence.Identity;
+using ApplicationLayer.DTOs.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 

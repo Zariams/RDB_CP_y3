@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using System.Text.Json;
-using InfrastructureLayer.Persistence.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -10,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
 using PresentationLayer.Components.Account.Pages;
 using PresentationLayer.Components.Account.Pages.Manage;
+using ApplicationLayer.DTOs.Identity;
 
 
 namespace Microsoft.AspNetCore.Routing
